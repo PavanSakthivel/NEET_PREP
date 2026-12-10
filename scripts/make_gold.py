@@ -29,11 +29,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import httpx
 import psycopg
 from psycopg.rows import dict_row
 
 from app.config import settings
+from app.services.llm import LLMError, OllamaClient
 
 OUT = ROOT / "data" / "eval" / "gold.csv"
 FIELDS = ["id", "keep", "split", "subject", "chapter_code", "page", "section", "question", "passage_preview"]
@@ -102,23 +102,16 @@ def pick_chunks(conn, per_chapter: int, subject: str | None, rng: random.Random)
     return picked
 
 
-def ask_llm(passage: str) -> str | None:
-    url = f"{settings.local_llm_base_url.rstrip('/')}/api/chat"
-    body = {
-        "model": settings.local_llm_model,
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.3},
-        "messages": [
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": f"Passage:\n{passage}"},
-        ],
-    }
+def ask_llm(passage: str, client: OllamaClient | None = None) -> str | None:
+    llm = client or OllamaClient()
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": f"Passage:\n{passage}"},
+    ]
     try:
-        resp = httpx.post(url, json=body, timeout=300.0)
-        resp.raise_for_status()
-        q = json.loads(resp.json()["message"]["content"]).get("question", "").strip()
-    except (httpx.HTTPError, json.JSONDecodeError, KeyError, AttributeError) as exc:
+        raw = llm.chat(messages, json_mode=True, temperature=0.3)
+        q = json.loads(raw).get("question", "").strip()
+    except (LLMError, json.JSONDecodeError, AttributeError) as exc:
         print(f"    ! LLM call failed: {exc}")
         return None
     if not (25 <= len(q) <= 300) or not q.endswith("?") or BAD_PHRASES.search(q):
@@ -196,13 +189,14 @@ def main() -> None:
     new_file = not args.out.exists()
     fieldnames = FIELDS if new_file else (existing_fields or FIELDS)
     split_rng = random.Random(args.seed + 101)
+    llm_client = OllamaClient()
     made = skipped = 0
     with args.out.open("a" if not new_file else "w", encoding="utf-8-sig" if new_file else "utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         if new_file:
             w.writeheader()
         for n, c in enumerate(todo, start=1):
-            q = ask_llm(c["content"]) or ask_llm(c["content"])  # one retry
+            q = ask_llm(c["content"], llm_client) or ask_llm(c["content"], llm_client)  # one retry
             gid = f"{c['chapter_code']}-{c['chunk_index']}"
             if not q:
                 skipped += 1

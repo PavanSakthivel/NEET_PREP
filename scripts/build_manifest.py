@@ -250,9 +250,18 @@ def main() -> None:
             prev = g[idx - 1] if idx else None
             expected = prev["page_start"] + prev["pdf_pages"] if prev and prev["page_start"] is not None else None
             if e["page_start"] is None:
-                e["page_start"] = expected if expected is not None else 1
-                e["page_start_source"] = "inferred" if expected is not None else "assumed"
-                inferred.append(e["chapter_code"])
+                old = existing.get(e["chapter_code"], {})
+                old_page = old.get("page_start")
+                old_src = old.get("page_start_source")
+                inferred_page = expected if expected is not None else 1
+                if not args.refresh_pages and old_page is not None and old_page != inferred_page and old_src in {"inferred", "assumed"}:
+                    # Preserve a hand-edited page_start on an inferred/assumed chapter.
+                    e["page_start"] = old_page
+                    e["page_start_source"] = "manual"
+                else:
+                    e["page_start"] = inferred_page
+                    e["page_start_source"] = "inferred" if expected is not None else "assumed"
+                    inferred.append(e["chapter_code"])
             elif expected is not None and expected != e["page_start"] and e["page_start_source"] == "detected":
                 mismatched.append((e["chapter_code"], e["page_start"], expected))
 

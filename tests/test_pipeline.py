@@ -8,8 +8,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from unittest import mock
+
 from app.services.embeddings import _prefixes, to_pgvector
-from app.services.retrieval import HYBRID_SQL
+from app.services.retrieval import HYBRID_SQL, hybrid_search
+from scripts import ingest_ncert
 from scripts.eval_retrieval import first_rank
 from scripts.ingest_ncert import (
     SECTION_RE,
@@ -76,6 +79,16 @@ class TestSectionsAndChunking(unittest.TestCase):
         self.assertTrue(chunks[0][1].endswith("."))
         self.assertEqual(chunks[0][0], 10)
 
+    def test_chunk_section_short_merge_does_not_duplicate_overlap(self) -> None:
+        # When OVERLAP_WORDS < MIN_WORDS, a short tail merges only non-overlapping words.
+        words = [(f"w{i}.", 1) for i in range(330)]
+        with mock.patch.object(ingest_ncert, "OVERLAP_WORDS", 5):
+            chunks = chunk_section(words)
+        self.assertEqual(len(chunks), 1)
+        tokens = chunks[0][1].split()
+        self.assertEqual(len(tokens), 330)
+        self.assertEqual(tokens[-1], "w329.")
+
 
 class TestEmbeddingsAndRetrieval(unittest.TestCase):
     def test_prefixes_exclude_bge_m3(self) -> None:
@@ -91,6 +104,39 @@ class TestEmbeddingsAndRetrieval(unittest.TestCase):
         self.assertIn("embedding_model", HYBRID_SQL)
         self.assertIn("tsvector_to_array", HYBRID_SQL)
         self.assertIn("ts_rank(c.content_tsv, t.term_tsq, 32)", HYBRID_SQL)
+
+    def test_hybrid_search_pool_floor_and_ef_search_restore(self) -> None:
+        executed: list[tuple[str, object]] = []
+
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def execute(self, sql, params=None):
+                executed.append((sql, params))
+                return self
+
+            def fetchone(self):
+                return {"val": "40"}
+
+            def fetchall(self):
+                return []
+
+        class FakeConn:
+            autocommit = False
+
+            def cursor(self, **kw):
+                return FakeCursor()
+
+        hybrid_search(FakeConn(), "test query", subject="physics", k=45, pool=30, qvec_override=[0.1, 0.2])
+        # Pool must be raised to at least k (45), and ef_search must be widened then restored to 40.
+        set_calls = [p for sql, p in executed if "set_config('hnsw.ef_search'" in sql]
+        self.assertEqual(set_calls, [("180",), ("40",)])
+        main_params = next(p for sql, p in executed if "WITH q_terms" in sql)
+        self.assertEqual(main_params["pool"], 45)
 
 
 class TestEvalFirstRank(unittest.TestCase):
