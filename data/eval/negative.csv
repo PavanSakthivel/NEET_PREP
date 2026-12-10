@@ -1,0 +1,11 @@
+id,kind,question
+neg-offtopic-1,off_topic,What is the capital of Australia?
+neg-offtopic-2,off_topic,Who won the 2022 FIFA World Cup?
+neg-offtopic-3,off_topic,Write a Python function that reverses a list.
+neg-science-1,out_of_syllabus,How does CRISPR prime editing use a pegRNA to rewrite DNA?
+neg-science-2,out_of_syllabus,How was the Higgs boson discovered at the Large Hadron Collider?
+neg-science-3,out_of_syllabus,Explain the Suzuki coupling reaction and the role of the palladium catalyst.
+neg-science-4,out_of_syllabus,Describe the structure of the SARS-CoV-2 spike protein.
+neg-mcq-1,out_of_syllabus_mcq,Which planet had the most confirmed moons in 2023? (A) Jupiter (B) Saturn (C) Uranus (D) Neptune
+neg-mcq-2,out_of_syllabus_mcq,The 2019 Nobel Prize in Chemistry was awarded for the development of (A) CRISPR genome editing (B) lithium-ion batteries (C) click chemistry (D) cryo-electron microscopy
+neg-mcq-3,out_of_syllabus_mcq,Metformin belongs to which drug class? (A) Biguanides (B) Sulfonylureas (C) Statins (D) Beta blockers

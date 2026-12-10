@@ -102,6 +102,7 @@ def grade_result(result: AnswerResult, row: dict) -> dict:
         "cited_gold": cite_rank is not None,
         "citations": [c.format_short() for c in result.citations],
         "answer": result.answer,
+        "reasoning": result.reasoning,
         "warning": result.warning,
     }
 
@@ -137,6 +138,8 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="evaluate only the first N questions")
     ap.add_argument("--include-broken", action="store_true", help="include rows marked answer_ok=n")
     ap.add_argument("--show-wrong", action="store_true", help="print details of wrong and abstained questions")
+    ap.add_argument("--reasoning", action="store_true",
+                    help="add the free-form reasoning step before the choice (off by default; A/B check)")
     args = ap.parse_args()
 
     if not args.gold.exists():
@@ -166,6 +169,7 @@ def main() -> None:
                     mode=args.mode,
                     k=args.k,
                     llm=client,
+                    reasoning=args.reasoning,
                 )
                 dt = time.perf_counter() - t0
                 latencies.append(dt)
@@ -190,7 +194,7 @@ def main() -> None:
 
     print(
         f"\nModel: {client.model}  |  mode={args.mode}  |  k={args.k}  |  "
-        f"subject_boost={args.use_subject}\n"
+        f"subject_boost={args.use_subject}  |  reasoning={args.reasoning}\n"
     )
     print(summarise_group("OVERALL", records))
     print("\nBy subject:")
@@ -205,6 +209,8 @@ def main() -> None:
             for r in bad:
                 print(f"\n{r['id']} [{r['verdict'].upper()}] expected=({r['expected']}) got=({r['predicted'] or '-'})")
                 print(f"  Answer: {r['answer'][:260]}")
+                if r.get("reasoning"):
+                    print(f"  Reason: {r['reasoning'][:500]}")
                 if r["citations"]:
                     print("  Cited:  " + " ; ".join(r["citations"]))
                 if r["warning"]:

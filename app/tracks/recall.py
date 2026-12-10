@@ -1,13 +1,18 @@
 """Track A answer layer: Cited Q&A grounded strictly in retrieved NCERT passages.
 
 Flow:
-  1. Strip MCQ option labels (keeping all option text) for hybrid_search().
+  1. Build the search query from the stem plus all option texts, with no labels. A question
+     typed with inline options "(A) .. (D) .." (or "(1) .. (4) ..") is split into stem + options.
   2. Retrieve top-k NCERT passages using the single shared retrieval stack. The subject, if
      known, is only a SOFT boost on the fused score: NCERT often answers a question in another
      subject's book, so it is never a hard filter.
-  3. Prompt the LLM (keeping option labels (A)-(D) when present) to answer ONLY
-     from the retrieved passages, cite passage numbers [1]..[k], or refuse with
-     "Not covered in NCERT".
+  3. Prompt the LLM to answer ONLY from the retrieved passages, cite passage numbers [1]..[k],
+     or refuse with "Not covered in NCERT". Options are shown NUMBERED (1)-(4), as on the real
+     NEET paper, because stems often label statements A-E or (a)-(d) and lettered options
+     collide with them. The chosen number is mapped back to A-D. An optional "reasoning" field
+     (off by default: on qwen2.5:7b it lowered accuracy and doubled latency) can come first.
+  5. An MCQ answer with no valid option number gets one repair request; if it still has none,
+     it is returned as not covered rather than as an explanation with no choice.
   4. Resolve cited passage numbers directly from retrieved chunk metadata so
      chapter/section/page citations can never be hallucinated.
 """
@@ -27,34 +32,49 @@ OptionLetter = Literal["A", "B", "C", "D"]
 
 NOT_COVERED_MSG = "Not covered in NCERT."
 ERROR_MSG = "Sorry, I could not produce a reliable answer. Please try again."
+NO_OPTION_MSG = "I could not pick an option for this question from the NCERT passages."
 
 # Soft subject preference. Fused RRF scores are ~0.014-0.033, so 0.004 lets a same-subject chunk
 # overtake a few ranks of other-subject chunks without hiding a clearly better cross-subject hit.
 SUBJECT_BOOST = 0.004
 POOL_MULTIPLIER = 3  # candidates fetched per wanted passage when boosting
 
-# Constrains Ollama's output. Key order matters: the model writes its reasoning ("answer")
-# BEFORE committing to a letter, which helps a 7B model on MCQs.
-_RESPONSE_SCHEMA: dict = {
-    "type": "object",
-    "properties": {
-        "answer": {"type": "string"},
-        "selected_option": {
-            "anyOf": [{"type": "string", "enum": ["A", "B", "C", "D"]}, {"type": "null"}]
-        },
-        "cited_passages": {"type": "array", "items": {"type": "integer"}},
-        "covered": {"type": "boolean"},
-    },
-    "required": ["answer", "selected_option", "cited_passages", "covered"],
-}
+LETTERS = ("A", "B", "C", "D")
+NUM_TO_LETTER = {"1": "A", "2": "B", "3": "C", "4": "D"}
+
+
+def _response_schema(is_mcq: bool, reasoning: bool) -> dict:
+    """JSON schema Ollama constrains the output to. Key order matters: the model writes its
+    reasoning and explanation BEFORE committing to an option number."""
+    props: dict = {}
+    if is_mcq and reasoning:
+        props["reasoning"] = {"type": "string"}
+    props["answer"] = {"type": "string"}
+    props["selected_option"] = (
+        {"anyOf": [{"type": "string", "enum": ["1", "2", "3", "4"]}, {"type": "null"}]}
+        if is_mcq
+        else {"type": "null"}
+    )
+    props["cited_passages"] = {"type": "array", "items": {"type": "integer"}}
+    props["covered"] = {"type": "boolean"}
+    return {"type": "object", "properties": props, "required": list(props)}
+
 
 # Matches MCQ option labels like "(A)", "(B)", "A)", "(a)" without eating option text
 # or multi-statement stem labels like "A. Spermatogonia...".
 # "Assertion (A): ..." is a statement label, not an option label, so a following colon is skipped.
 _OPTION_LABEL_RE = re.compile(r"(?:^|(?<=\s))(?:\([A-Da-d]\)|[A-Da-d]\))(?!\s*:)\s*")
-_HAS_OPT_A_RE = re.compile(r"(?:^|\s)(?:\([Aa]\)|[Aa]\))(?!\s*:)\s+\S")
-_HAS_OPT_B_RE = re.compile(r"(?:^|\s)(?:\([Bb]\)|[Bb]\))(?!\s*:)\s+\S")
-_OPTION_LETTER_RE = re.compile(r"^\s*\(?([A-Da-d])\)?(?:\s|$|[.):\-])")
+_OPTION_NUM_RE = re.compile(r"^\s*(?:option\s*)?\(?([1-4])\)?(?:\s|$|[.):\-])", re.I)
+
+
+def _inline_options_re(labels: tuple[str, str, str, str]) -> re.Pattern:
+    # Greedy stem, so the LAST "(A) .. (B) .. (C) .. (D)" run in the text is taken as the options.
+    a, b, c, d = (re.escape(f"({x})") for x in labels)
+    return re.compile(rf"^(?P<stem>.*\S)\s+{a}\s*(?P<A>.+?)\s+{b}\s*(?P<B>.+?)\s+{c}\s*(?P<C>.+?)\s+{d}\s*(?P<D>.+?)\s*$", re.S)
+
+
+# Uppercase first: "(a)-(d)" in a stem usually labels statements, with options "(A)-(D)" after it.
+_INLINE_OPTION_RES = [_inline_options_re(lab) for lab in (tuple("ABCD"), tuple("1234"), tuple("abcd"))]
 
 
 class Citation(BaseModel):
@@ -86,11 +106,13 @@ class AnswerResult(BaseModel):
     model: str = ""
     valid_json: bool = True
     warning: str | None = None
+    reasoning: str = ""  # the model's statement/option check (MCQs only); for debugging, not shown
 
 
 class _LLMPayload(BaseModel):
+    reasoning: str = ""
     covered: bool
-    selected_option: str | None = None
+    selected_option: str | int | None = None
     answer: str
     cited_passages: list[int] = Field(default_factory=list)
 
@@ -101,31 +123,49 @@ def strip_option_labels(text: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def split_inline_options(question: str) -> tuple[str, dict[str, str] | None]:
+    """Split "stem (A) x (B) y (C) z (D) w" (or (1)-(4), or (a)-(d)) into (stem, {A..D}).
+    Returns (question, None) unless all four labels appear in order."""
+    text = question.strip()
+    for rx in _INLINE_OPTION_RES:
+        m = rx.match(text)
+        if m:
+            return m.group("stem").strip(), {k: m.group(k).strip() for k in LETTERS}
+    return text, None
+
+
+def _has_options(options: dict[str, str] | None) -> bool:
+    return bool(options) and any((options.get(k) or "").strip() for k in LETTERS)
+
+
 def build_search_query(question: str, options: dict[str, str] | None = None) -> str:
-    """Construct the label-free search query from a question and optional A-D options."""
-    if options:
-        ordered = [options[k].strip() for k in ("A", "B", "C", "D") if options.get(k)]
-        if ordered:
-            return re.sub(r"\s+", " ", f"{question.strip()} {' / '.join(ordered)}").strip()
-    return strip_option_labels(question)
+    """Search query = stem plus ALL option texts, with no labels. Free text without a full
+    A-D option set is left as typed, so "Vitamin (A)" keeps its "(A)"."""
+    if not _has_options(options):
+        question, options = split_inline_options(question)
+    if _has_options(options):
+        ordered = [options[k].strip() for k in LETTERS if (options.get(k) or "").strip()]
+        return re.sub(r"\s+", " ", f"{question.strip()} {' / '.join(ordered)}").strip()
+    return re.sub(r"\s+", " ", question).strip()
 
 
 def format_prompt_question(question: str, options: dict[str, str] | None = None) -> str:
-    """Format the question for the LLM prompt, preserving (A)-(D) labels for MCQs."""
+    """Format the question for the LLM. Options are numbered (1)-(4), never lettered, so they
+    cannot be confused with statement labels (A, B, C... or (a), (b)...) inside the stem."""
     stem = question.strip()
-    if not options:
+    if not _has_options(options):
         return stem
     lines = [stem, "", "Options:"]
-    for letter in ("A", "B", "C", "D"):
-        if letter in options and options[letter].strip():
-            lines.append(f"({letter}) {options[letter].strip()}")
+    for num, letter in zip("1234", LETTERS):
+        if (options.get(letter) or "").strip():
+            lines.append(f"({num}) {options[letter].strip()}")
     return "\n".join(lines)
 
 
 def _is_mcq(question: str, options: dict[str, str] | None) -> bool:
-    if options and any(options.get(k) for k in ("A", "B", "C", "D")):
+    if _has_options(options):
         return True
-    return bool(_HAS_OPT_A_RE.search(question) and _HAS_OPT_B_RE.search(question))
+    return split_inline_options(question)[1] is not None
 
 
 def format_passages(passages: list[dict]) -> str:
@@ -141,20 +181,38 @@ def format_passages(passages: list[dict]) -> str:
     return "\n\n".join(blocks)
 
 
-def _build_system_prompt(mode: Mode, is_mcq: bool) -> str:
+def _build_system_prompt(mode: Mode, is_mcq: bool, reasoning: bool = True) -> str:
     style = (
         "Write a clear, concise explanation in 2 to 4 sentences."
         if mode == "simple"
         else "Write ultra-brief exam-revision bullet points (2 to 3 short bullets, high yield)."
     )
-    mcq_rule = (
-        "This is a multiple-choice question with options (A), (B), (C), and (D). "
-        "In \"answer\", first check the options against the passages, then state which one is correct. "
-        "Set \"selected_option\" to that single letter (\"A\", \"B\", \"C\", or \"D\"). "
-        "Watch out for negative phrasing such as 'incorrect', 'not', or 'except'."
-        if is_mcq
-        else "This is an open-ended question, so set \"selected_option\" to null."
-    )
+    if is_mcq:
+        check = (
+            "First, in \"reasoning\": if the question lists statements or items (A, B, C... or "
+            "(a), (b)... or Statement I / Statement II), go through EVERY one and mark it TRUE or "
+            "FALSE, naming the passage number that decides it. Otherwise check each option against "
+            "the passages. Then work out which option matches. "
+            if reasoning
+            else "Check the options against the passages. "
+        )
+        mcq_rule = (
+            "This is a multiple-choice question. The options are numbered (1), (2), (3) and (4). "
+            "Letters inside the question (A, B, C, D, E or (a), (b), (c), (d)) label statements "
+            "or items, NOT options. "
+            + check
+            + "Set \"selected_option\" to the single correct option NUMBER as a string (\"1\", "
+            "\"2\", \"3\" or \"4\"). In \"answer\", explain the correct choice to a student by "
+            "its content; do not refer to options by number. "
+            "Watch out for negative phrasing such as 'incorrect', 'not', or 'except'."
+        )
+        keys = (
+            ("\"reasoning\" (string), " if reasoning else "")
+            + "\"answer\" (string), \"selected_option\" (\"1\"|\"2\"|\"3\"|\"4\"|null), "
+        )
+    else:
+        mcq_rule = "This is an open-ended question, so set \"selected_option\" to null."
+        keys = "\"answer\" (string), \"selected_option\" (null), "
     return (
         "You are a NEET UG study assistant strictly grounded in NCERT textbooks.\n"
         "Rules:\n"
@@ -168,21 +226,18 @@ def _build_system_prompt(mode: Mode, is_mcq: bool) -> str:
         "5. In \"cited_passages\", list the integer passage numbers (e.g. [1] or [1, 2]) "
         "that directly support your answer. Never invent passage numbers.\n"
         "6. Reply ONLY as a valid JSON object with these keys, in this order: "
-        "\"answer\" (string), \"selected_option\" (\"A\"|\"B\"|\"C\"|\"D\"|null), "
-        "\"cited_passages\" (list of integers), \"covered\" (boolean)."
+        + keys
+        + "\"cited_passages\" (list of integers), \"covered\" (boolean)."
     )
 
 
-def _normalize_option(raw: str | None) -> OptionLetter | None:
-    if not raw:
+def _normalize_option(raw: str | int | None) -> OptionLetter | None:
+    """Map the model's option NUMBER ("2", "(2)", 2, "option 2") to its letter ("B").
+    A letter is rejected: letters in the stem label statements, so "C" would be ambiguous."""
+    if raw is None or isinstance(raw, bool):
         return None
-    m = _OPTION_LETTER_RE.match(raw)
-    if not m:
-        return None
-    letter = m.group(1).upper()
-    if letter in ("A", "B", "C", "D"):
-        return letter  # type: ignore[return-value]
-    return None
+    m = _OPTION_NUM_RE.match(str(raw))
+    return NUM_TO_LETTER[m.group(1)] if m else None  # type: ignore[return-value]
 
 
 def _extract_json_object(raw: str) -> dict:
@@ -237,6 +292,38 @@ def _boost_subject(passages: list[dict], subject: str | None, k: int) -> list[di
     return ranked[:k]
 
 
+_JSON_REPAIR_MSG = "Your reply was not valid JSON matching the required schema. "
+_OPTION_REPAIR_MSG = (
+    "You did not choose an option. Reply with the same JSON object, setting \"selected_option\" "
+    "to the number of the single correct option: \"1\", \"2\", \"3\" or \"4\"."
+)
+
+
+def _call_llm(
+    client: LLMClient, messages: list[dict], schema: dict
+) -> tuple[_LLMPayload | None, str, Exception | None]:
+    """One schema-constrained call, with one retry if the reply does not parse."""
+    raw_reply = ""
+    last_err: Exception | None = None
+    for attempt in range(2):
+        call_messages = messages if attempt == 0 else messages + [
+            {"role": "assistant", "content": raw_reply},
+            {
+                "role": "user",
+                "content": _JSON_REPAIR_MSG
+                + "Reply ONLY with a JSON object having keys, in this order: "
+                + ", ".join(schema["properties"])
+                + ".",
+            },
+        ]
+        raw_reply = client.chat(call_messages, json_mode=True, temperature=0.1, json_schema=schema)
+        try:
+            return _LLMPayload.model_validate(_extract_json_object(raw_reply)), raw_reply, None
+        except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+            last_err = exc
+    return None, raw_reply, last_err
+
+
 def answer_question(
     conn,
     question: str,
@@ -247,9 +334,14 @@ def answer_question(
     k: int = 5,
     llm: LLMClient | None = None,
     retriever: Callable[..., list[dict]] | None = None,
+    reasoning: bool = False,
 ) -> AnswerResult:
-    """Answer a NEET question strictly from top-k retrieved NCERT passages with citations."""
+    """Answer a NEET question strictly from top-k retrieved NCERT passages with citations.
+    `options` is {"A": .., "D": ..}; if omitted, inline "(A) .. (D) .." options are parsed out.
+    `reasoning=True` adds a per-statement check before the choice (off by default; for A/B tests)."""
     client = llm or OllamaClient()
+    if not _has_options(options):
+        question, options = split_inline_options(question)
     search_fn = retriever or hybrid_search
     search_query = build_search_query(question, options)
     # Never hard-filter by subject. With a subject, over-fetch unfiltered and softly re-rank.
@@ -273,38 +365,15 @@ def answer_question(
     is_mcq = _is_mcq(question, options)
     prompt_q = format_prompt_question(question, options)
     messages = [
-        {"role": "system", "content": _build_system_prompt(mode, is_mcq)},
+        {"role": "system", "content": _build_system_prompt(mode, is_mcq, reasoning)},
         {
             "role": "user",
             "content": f"NCERT Passages:\n{format_passages(passages)}\n\nQuestion:\n{prompt_q}",
         },
     ]
 
-    payload: _LLMPayload | None = None
-    last_err: Exception | None = None
-    raw_reply = ""
-    for attempt in range(2):
-        call_messages = messages if attempt == 0 else messages + [
-            {"role": "assistant", "content": raw_reply},
-            {
-                "role": "user",
-                "content": (
-                    "Your reply was not valid JSON matching the required schema. "
-                    "Reply ONLY with a JSON object having keys, in this order: answer, "
-                    "selected_option, cited_passages, covered."
-                ),
-            },
-        ]
-        raw_reply = client.chat(
-            call_messages, json_mode=True, temperature=0.1, json_schema=_RESPONSE_SCHEMA
-        )
-        try:
-            data = _extract_json_object(raw_reply)
-            payload = _LLMPayload.model_validate(data)
-            break
-        except (json.JSONDecodeError, ValidationError, ValueError) as exc:
-            last_err = exc
-
+    schema = _response_schema(is_mcq, reasoning)
+    payload, raw_reply, last_err = _call_llm(client, messages, schema)
     if payload is None:
         return AnswerResult(
             covered=False,
@@ -330,11 +399,45 @@ def answer_question(
             mode=mode,
             model=client.model,
             valid_json=True,
+            reasoning=payload.reasoning.strip(),
         )
 
     citations = _resolve_citations(payload.cited_passages, passages)
     selected = _normalize_option(payload.selected_option) if is_mcq else None
     warning = None
+    if is_mcq and citations and selected is None:
+        # One targeted repair: ask only for the missing option number.
+        first_option = payload.selected_option
+        repair, _, _ = _call_llm(
+            client,
+            messages + [
+                {"role": "assistant", "content": raw_reply},
+                {"role": "user", "content": _OPTION_REPAIR_MSG},
+            ],
+            schema,
+        )
+        repaired = _normalize_option(repair.selected_option) if repair else None
+        if repair is not None and repair.covered and repaired is not None:
+            repaired_cites = _resolve_citations(repair.cited_passages, passages)
+            payload, selected = repair, repaired
+            citations = repaired_cites or citations
+        else:
+            return AnswerResult(
+                covered=False,
+                answer=NO_OPTION_MSG,
+                selected_option=None,
+                citations=[],
+                retrieved_passages=passages,
+                search_query=search_query,
+                mode=mode,
+                model=client.model,
+                valid_json=True,
+                warning=(
+                    f"Model gave no valid option number (1-4), even after a repair request: "
+                    f"{first_option!r}. Model said: {payload.answer.strip()[:200]!r}"
+                ),
+                reasoning=payload.reasoning.strip(),
+            )
     if not citations:
         # Cite or say "not covered": an answer with no valid citation is not shown as covered.
         return AnswerResult(
@@ -352,9 +455,8 @@ def answer_question(
                 f"as not covered. Model said: {payload.answer.strip()[:200]!r} "
                 f"(option={payload.selected_option!r})"
             ),
+            reasoning=payload.reasoning.strip(),
         )
-    if is_mcq and selected is None:
-        warning = "Model answered an MCQ without returning a valid option letter (A-D)."
 
     return AnswerResult(
         covered=True,
@@ -367,4 +469,5 @@ def answer_question(
         model=client.model,
         valid_json=True,
         warning=warning,
+        reasoning=payload.reasoning.strip(),
     )

@@ -40,12 +40,13 @@ class FakeLLM:
 
 
 def payload(**kw) -> str:
-    base = {"answer": "because", "selected_option": "C", "cited_passages": [1], "covered": True}
+    base = {"reasoning": "checked", "answer": "because", "selected_option": "3", "cited_passages": [1], "covered": True}
     base.update(kw)
     return json.dumps(base)
 
 
-def run(reply, options=OPTS, question="Double fertilisation is exhibited by", subject=None, passages=None, k=5):
+def run(reply, options=OPTS, question="Double fertilisation is exhibited by", subject=None, passages=None, k=5,
+        reasoning=False):
     pas = passages if passages is not None else [passage(i) for i in range(1, 6)]
     seen = {}
 
@@ -54,7 +55,8 @@ def run(reply, options=OPTS, question="Double fertilisation is exhibited by", su
         return pas
 
     llm = reply if isinstance(reply, FakeLLM) else FakeLLM(reply)
-    res = R.answer_question(None, question, options=options, subject=subject, k=k, llm=llm, retriever=retriever)
+    res = R.answer_question(None, question, options=options, subject=subject, k=k, llm=llm, retriever=retriever,
+                            reasoning=reasoning)
     return res, llm, seen
 
 
@@ -63,8 +65,38 @@ class QueryTests(unittest.TestCase):
         q = R.build_search_query("Stem?", OPTS)
         self.assertEqual(q, "Stem? algae / fungi / angiosperms / gymnosperms")
 
-    def test_prompt_keeps_labels(self):
-        self.assertIn("(C) angiosperms", R.format_prompt_question("Stem?", OPTS))
+    def test_prompt_numbers_options(self):
+        p = R.format_prompt_question("Stem?", OPTS)
+        self.assertIn("(3) angiosperms", p)
+        self.assertNotIn("(C)", p)
+
+    def test_split_inline_options(self):
+        stem, opts = R.split_inline_options("Double fertilisation is exhibited by (A) algae (B) fungi (C) angiosperms (D) gymnosperms")
+        self.assertEqual(stem, "Double fertilisation is exhibited by")
+        self.assertEqual(opts, OPTS)
+
+    def test_split_inline_numbered_options(self):
+        _, opts = R.split_inline_options("Pick one (1) algae (2) fungi (3) angiosperms (4) gymnosperms")
+        self.assertEqual(opts, OPTS)
+
+    def test_split_takes_last_run_and_keeps_lowercase_items(self):
+        q = "Phenotypes? (a) son (b) daughter (c) both (d) none. Choose: (A) (a) and (b) (B) (b) only (C) (c) only (D) (d) only"
+        stem, opts = R.split_inline_options(q)
+        self.assertTrue(stem.endswith("Choose:"))
+        self.assertIn("(a) son", stem)
+        self.assertEqual(opts["A"], "(a) and (b)")
+        self.assertEqual(opts["D"], "(d) only")
+
+    def test_split_needs_all_four(self):
+        self.assertIsNone(R.split_inline_options("Vitamin (A) and vitamin (B) deficiency causes what?")[1])
+
+    def test_free_text_search_keeps_parentheses(self):
+        self.assertEqual(R.build_search_query("Explain Vitamin (A) deficiency."), "Explain Vitamin (A) deficiency.")
+
+    def test_inline_mcq_search_query_has_no_labels(self):
+        self.assertEqual(
+            R.build_search_query("Which? (A) foo (B) bar (C) baz (D) qux"), "Which? foo / bar / baz / qux"
+        )
 
     def test_strip_labels_keeps_text(self):
         self.assertEqual(R.strip_option_labels("Which? (A) foo (B) bar"), "Which? foo bar")
@@ -96,15 +128,97 @@ class AnswerTests(unittest.TestCase):
         self.assertIsNone(res.warning)
         self.assertIsNotNone(llm.calls[0]["json_schema"])
 
-    def test_option_letter_normalised(self):
-        res, _, _ = run(payload(selected_option="(c)"))
-        self.assertEqual(res.selected_option, "C")
+    def test_option_number_mapped_to_letter(self):
+        for raw in ("3", "(3)", "Option 3", 3):
+            res, _, _ = run(payload(selected_option=raw))
+            self.assertEqual(res.selected_option, "C", raw)
 
-    def test_bad_option_text_keeps_covered_but_warns(self):
-        res, _, _ = run(payload(selected_option="angiosperms"))
-        self.assertTrue(res.covered)
+    def test_option_letter_rejected_as_ambiguous(self):
+        # "C" could mean statement C; after a failed repair the MCQ is not shown as answered
+        res, llm, _ = run(payload(selected_option="C"))
+        self.assertFalse(res.covered)
         self.assertIsNone(res.selected_option)
-        self.assertIn("option letter", res.warning)
+        self.assertEqual(res.answer, R.NO_OPTION_MSG)
+        self.assertEqual(len(llm.calls), 2)
+
+    def test_statement_letters_in_stem_do_not_leak_into_answer(self):
+        # q176-style: statements A-E in the stem, options numbered in the prompt
+        q = "Which are correct? A. x. B. y. C. z. D. w. E. v."
+        opts = {"A": "A, B and D only", "B": "A, C and E only", "C": "A, C and D only", "D": "C, D and E only"}
+        res, llm, _ = run(payload(selected_option="3"), options=opts, question=q)
+        self.assertEqual(res.selected_option, "C")
+        user = llm.calls[0]["messages"][1]["content"]
+        self.assertIn("(3) A, C and D only", user)
+        self.assertIn("NOT options", llm.calls[0]["messages"][0]["content"])
+
+    def test_reasoning_off_by_default(self):
+        llm = FakeLLM(payload())
+        R.answer_question(None, "Q?", options=OPTS, llm=llm, retriever=lambda c, q, **kw: [passage(1)])
+        self.assertNotIn("reasoning", llm.calls[0]["json_schema"]["properties"])
+        self.assertEqual(list(llm.calls[0]["json_schema"]["properties"])[0], "answer")
+
+    def test_reasoning_field_first_in_schema_and_returned(self):
+        res, llm, _ = run(payload(reasoning="A TRUE [1]; B FALSE [2]"), reasoning=True)
+        schema = llm.calls[0]["json_schema"]
+        self.assertEqual(list(schema["properties"])[:3], ["reasoning", "answer", "selected_option"])
+        self.assertEqual(schema["properties"]["selected_option"]["anyOf"][0]["enum"], ["1", "2", "3", "4"])
+        self.assertEqual(res.reasoning, "A TRUE [1]; B FALSE [2]")
+        self.assertIn("TRUE or FALSE", llm.calls[0]["messages"][0]["content"])
+
+    def test_no_reasoning_drops_field(self):
+        llm = FakeLLM(payload())
+        pas = [passage(1)]
+        R.answer_question(None, "Q?", options=OPTS, llm=llm, retriever=lambda c, q, **kw: pas, reasoning=False)
+        self.assertNotIn("reasoning", llm.calls[0]["json_schema"]["properties"])
+        self.assertNotIn("TRUE or FALSE", llm.calls[0]["messages"][0]["content"])
+
+    def test_open_question_schema_has_no_reasoning_or_option(self):
+        _, llm, _ = run(payload(selected_option=None), options=None, question="What is binomial nomenclature?")
+        props = llm.calls[0]["json_schema"]["properties"]
+        self.assertNotIn("reasoning", props)
+        self.assertEqual(props["selected_option"], {"type": "null"})
+
+    def test_inline_options_are_parsed_when_options_missing(self):
+        res, llm, seen = run(payload(selected_option="2"), options=None,
+                             question="Which? (A) foo (B) bar (C) baz (D) qux")
+        self.assertEqual(res.selected_option, "B")
+        self.assertEqual(seen["q"], "Which? foo / bar / baz / qux")
+        self.assertIn("(2) bar", llm.calls[0]["messages"][1]["content"])
+
+    def test_missing_option_repaired_by_second_call(self):
+        llm = FakeLLM(payload(selected_option=None), payload(selected_option="3", answer="fixed"))
+        res, llm, _ = run(llm)
+        self.assertTrue(res.covered)
+        self.assertEqual(res.selected_option, "C")
+        self.assertEqual(res.answer, "fixed")
+        self.assertEqual(len(llm.calls), 2)
+        self.assertIn("did not choose an option", llm.calls[1]["messages"][-1]["content"])
+
+    def test_missing_option_after_repair_is_not_covered(self):
+        res, llm, _ = run(payload(selected_option="angiosperms"))
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NO_OPTION_MSG)
+        self.assertIn("even after a repair", res.warning)
+        self.assertEqual(len(llm.calls), 2)
+
+    def test_repair_that_refuses_is_not_covered(self):
+        llm = FakeLLM(payload(selected_option=None), payload(selected_option=None, covered=False))
+        res, _, _ = run(llm)
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NO_OPTION_MSG)
+
+    def test_repair_keeps_original_citations_if_new_ones_invalid(self):
+        llm = FakeLLM(payload(selected_option=None, cited_passages=[2]),
+                      payload(selected_option="1", cited_passages=[99]))
+        res, _, _ = run(llm)
+        self.assertEqual(res.selected_option, "A")
+        self.assertEqual([c.passage_num for c in res.citations], [2])
+
+    def test_uncited_and_no_option_skips_repair(self):
+        res, llm, _ = run(payload(selected_option=None, cited_passages=[]))
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NOT_COVERED_MSG)
+        self.assertEqual(len(llm.calls), 1)
 
     def test_invalid_and_duplicate_citations_dropped(self):
         res, _, _ = run(payload(cited_passages=[2, 9, 2, 0]))
@@ -123,7 +237,7 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(res.answer, R.NOT_COVERED_MSG)
 
     def test_fenced_json_accepted(self):
-        res, _, _ = run("```json\n" + payload(selected_option="D", cited_passages=[3]) + "\n```")
+        res, _, _ = run("```json\n" + payload(selected_option="4", cited_passages=[3]) + "\n```")
         self.assertEqual(res.selected_option, "D")
 
     def test_retry_then_success(self):
@@ -214,7 +328,7 @@ class EvalAnswersHelperTests(unittest.TestCase):
             "also_ok": "lebo101:18",
             "answer": "(C) angiosperms",
         }
-        res_ok, _, _ = run(payload(selected_option="C", cited_passages=[1]))
+        res_ok, _, _ = run(payload(selected_option="3", cited_passages=[1]))
         g_ok = grade_result(res_ok, row)
         self.assertEqual(g_ok["verdict"], "correct")
         self.assertTrue(g_ok["cited_gold"])

@@ -35,6 +35,8 @@ def main() -> None:
     ap.add_argument("--model", help="override Ollama model name (defaults to LOCAL_LLM_MODEL)")
     ap.add_argument("--show-passages", action="store_true", help="print retrieved NCERT passages")
     ap.add_argument("--json", action="store_true", dest="as_json", help="print raw JSON output")
+    ap.add_argument("--reasoning", action="store_true",
+                    help="have the model check each statement/option before choosing (slower; off by default)")
     args = ap.parse_args()
 
     client = OllamaClient(model=args.model) if args.model else OllamaClient()
@@ -48,6 +50,7 @@ def main() -> None:
                 mode=args.mode,
                 k=args.k,
                 llm=client,
+                reasoning=args.reasoning,
             )
     except (EmbeddingError, LLMError) as exc:
         sys.exit(f"Error: {exc}")
@@ -61,6 +64,9 @@ def main() -> None:
     if result.selected_option:
         print(f"\nOption: ({result.selected_option})")
     print(f"\n{result.answer}")
+
+    if result.reasoning:
+        print(f"\nReasoning: {result.reasoning}")
 
     if result.citations:
         print("\nCitations:")
