@@ -42,7 +42,7 @@ OVERLAP_WORDS = 40
 MIN_WORDS = 25  # chunks shorter than this are merged into the previous one
 MARGIN = 0.06  # top/bottom fraction of the page treated as header/footer
 
-SECTION_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){1,2})\.?\s+(\S.{1,100})$")
+SECTION_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){1,2})\.?\s+([A-Za-z].{1,100})$")  # title must start with a letter: "3.30 ×103 mol" is not a heading
 STOP_RE = re.compile(r"^(exercises?|additional exercises)\s*$", re.I)
 NOISE_RE = re.compile(r"^(reprint\s*\d{4}.*|\d{1,3}|(chapter|unit)\s+\w{1,8})$", re.I)
 BOLD_FLAG = 16
@@ -143,7 +143,7 @@ _SHIFTED_CTRL_CHARS = frozenset(("\x0b", "\x0c", "\x0f", "\x10", "\x11"))
 _PARTIAL_GARBAGE_RE = re.compile(r"[\x0b\x0c\x0f\x10\x11]|[a-z][F-Z\[\\\]][a-z]")
 
 
-_PARTIAL_LOWER_MAP = {"F": "c", "N": "k", "S": "p", "Y": "v", "[": "x", "]": "z"}
+_PARTIAL_LOWER_MAP = {"F": "c", "M": "j", "N": "k", "S": "p", "Y": "v", "[": "x", "]": "z"}
 _PARTIAL_UPPER_MAP = {
     "$": "A", "%": "B", "&": "C", "'": "D", "(": "E", ")": "F",
     "*": "G", "+": "H", "/": "L", ":": "W", ";": "X",
@@ -349,17 +349,30 @@ def extract_lines(pdf_path: Path, page_start: int | None = None) -> tuple[list[L
         num_top, num_bottom = height * PAGE_NUM_ZONE, height * (1 - PAGE_NUM_ZONE)
         printed_page: int | None = None
         entries: list[dict] = []
+        seen_spans: dict[str, list[tuple[float, float]]] = defaultdict(list)
         for block in data["blocks"]:
             if block.get("type") != 0:
                 continue
             for ln in block["lines"]:
-                spans = [s for s in ln["spans"] if s["text"].strip()]
-                if not spans:
+                kept_spans: list[dict] = []
+                decoded_parts: list[str] = []
+                for s in ln["spans"]:
+                    dec = _decode_span(s, shifted_modes, approx_body)
+                    stripped = dec.strip()
+                    if not stripped:
+                        decoded_parts.append(dec)
+                        continue
+                    sx0, sy0 = s["bbox"][0], s["bbox"][1]
+                    if any(abs(sx0 - px) < 2.5 and abs(sy0 - py) < 2.5 for px, py in seen_spans[stripped]):
+                        continue  # fake bold: identical span redrawn at a sub-point offset
+                    seen_spans[stripped].append((sx0, sy0))
+                    kept_spans.append(s)
+                    decoded_parts.append(dec)
+                if not kept_spans:
                     continue
-                text = re.sub(
-                    r"\s+", " ",
-                    "".join(_decode_span(s, shifted_modes, approx_body) for s in ln["spans"]),
-                ).strip()
+                text = re.sub(r"\s+", " ", "".join(decoded_parts)).strip()
+                if not text:
+                    continue
                 x0, y0, y1 = ln["bbox"][0], ln["bbox"][1], ln["bbox"][3]
                 # The printed page number (what a student sees in the book).
                 if (y1 < num_top or y0 > num_bottom) and re.fullmatch(r"\d{1,4}", text) and 0 < int(text) < 2000:
@@ -370,13 +383,15 @@ def extract_lines(pdf_path: Path, page_start: int | None = None) -> tuple[list[L
                     continue
                 if NOISE_RE.match(text):
                     continue
+                if any(e["text"] == text and abs(e["x0"] - x0) < 2.5 and abs(e["y0"] - y0) < 2.5 for e in entries):
+                    continue  # fake bold: full line redrawn with a sub-point offset
                 entries.append(
                     {
                         "text": text,
                         "x0": x0,
                         "y0": y0,
-                        "size": round(max(s["size"] for s in spans), 1),
-                        "bold": all((s["flags"] & BOLD_FLAG) or BOLD_FONT_RE.search(s["font"]) for s in spans),
+                        "size": round(max(s["size"] for s in kept_spans), 1),
+                        "bold": all((s["flags"] & BOLD_FLAG) or BOLD_FONT_RE.search(s["font"]) for s in kept_spans),
                     }
                 )
         raw_pages.append(entries)
@@ -452,19 +467,67 @@ def body_font_size(lines: list[Line]) -> float:
 
 
 def is_heading(line: Line, body: float) -> re.Match | None:
-    m = SECTION_RE.match(line.text)
-    if not m or len(line.text.split()) > 16:
+    cleaned = _collapse_repeat(line.text)
+    m = SECTION_RE.match(cleaned)
+    if not m or len(cleaned.split()) > 16:
         return None
     if line.bold or line.size > body + 0.4:
         return m
     return None
 
 
-def _collapse_repeat(text: str) -> str:
-    """'Meiosis I Meiosis I' -> 'Meiosis I' (a heading read twice from the PDF)."""
+def _collapse_repeat(text: str, section_num: str = "") -> str:
+    """Clean fake-bold repetitions in a heading even when PyMuPDF merged the
+    overlapping draws into a single span.
+
+    Handles:
+      - whole-heading repeat: 'Meiosis I Meiosis I' -> 'Meiosis I'
+      - glued short-word repeats: 'ofofofofof' -> 'of'
+      - repeated section-number tails: '9.10' + '.10 .10 .10 Importance' -> 'Importance'
+      - repeated word/phrase runs: 'Some Some Important Important ... Compounds of Compounds of ...'
+      - split-initial repeats: 'Respiratory Volumes and Respiratory V olumes and olumes and'
+    """
+    if section_num and "." in section_num:
+        tail = "." + section_num.split(".")[-1]
+        text = re.sub(rf"^(?:{re.escape(tail)}\s+)+", "", text)
+    else:
+        # Handle full heading line starting with "9.10 .10 .10 .10 Importance..."
+        m_num = re.match(r"^(\d{1,2}(?:\.\d{1,2}){1,2})\s+(.*)$", text)
+        if m_num:
+            tail = "." + m_num.group(1).split(".")[-1]
+            rest = re.sub(rf"^(?:{re.escape(tail)}\s+)+", "", m_num.group(2))
+            text = f"{m_num.group(1)} {rest}"
+
+    # Collapse glued 3+ copies of a short word inside one token (e.g. "ofofofofof" -> "of").
+    text = re.sub(r"\b([A-Za-z]{2,5})\1{2,}\b", r"\1", text)
+
+    # Collapse repeated adjacent n-word phrases at any offset (longest first, down to single words).
+    for n in (4, 3, 2, 1):
+        words = text.split()
+        out: list[str] = []
+        i = 0
+        while i < len(words):
+            if i + 2 * n <= len(words) and [w.lower() for w in words[i : i + n]] == [w.lower() for w in words[i + n : i + 2 * n]]:
+                phrase = words[i : i + n]
+                key = [w.lower() for w in phrase]
+                out.extend(phrase)
+                i += n
+                while i + n <= len(words) and [w.lower() for w in words[i : i + n]] == key:
+                    i += n
+            else:
+                out.append(words[i])
+                i += 1
+        text = " ".join(out)
+
+    # Re-join a single letter split off a repeated word ("V olumes" -> "Volumes"), then dedupe again.
+    fixed_split = re.sub(r"\b([A-Z])\s+([a-z]{3,})\b", lambda m: m.group(1) + m.group(2) if (m.group(1) + m.group(2)).lower() in text.lower() else m.group(0), text)
+    if fixed_split != text:
+        text = _collapse_repeat(fixed_split)
+
+    # Whole-heading repeat fallback ("Meiosis I Meiosis I" -> "Meiosis I").
     w = text.split()
     half = len(w) // 2
-    if len(w) % 2 == 0 and half >= 1 and w[:half] == w[half:]:
+    if len(w) % 2 == 0 and half >= 1 and [x.lower() for x in w[:half]] == [x.lower() for x in w[half:]]:
         return " ".join(w[:half])
     return text
 
@@ -526,7 +589,7 @@ def split_sections(lines: list[Line], toc: dict[str, str] | None = None) -> list
             while i < len(lines) and _continues_heading(line, lines[i], body):
                 name += " " + lines[i].text  # heading wrapped onto a second line
                 i += 1
-            name = _collapse_repeat(name)
+            name = _collapse_repeat(name, section_num=num)
             # Big headings are often set in a small-caps font with the spaces lost
             # ("WHATISA CELL?"). The contents list has the clean version: use it
             # when it is the same text once spaces and case are ignored.

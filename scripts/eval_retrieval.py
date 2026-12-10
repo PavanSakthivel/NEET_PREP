@@ -62,7 +62,7 @@ def _also_ok(gold: dict) -> list[tuple[str, int | None]]:
         if not part:
             continue
         code, _, pg = part.partition(":")
-        out.append((code.strip(), int(float(pg)) if pg.strip() else None))
+        out.append((code.strip().lower(), int(float(pg)) if pg.strip() else None))
     return out
 
 
@@ -73,7 +73,7 @@ def first_rank(results: list[dict], gold: dict, strict: bool) -> int | None:
     if alts:
         for i, r in enumerate(results, start=1):
             for code, pg in alts:
-                if r["chapter_code"] == code and (
+                if r["chapter_code"].lower() == code and (
                     not strict or pg is None or abs((r["page_number"] or 0) - pg) <= PAGE_TOLERANCE
                 ):
                     main = _first_rank_main(results[: i - 1], gold, strict)
@@ -86,7 +86,7 @@ def _first_rank_main(results: list[dict], gold: dict, strict: bool) -> int | Non
     page = int(float(gold["page"])) if gold.get("page") not in (None, "") else None
     section = (gold.get("section") or "").strip().lower()
     for i, r in enumerate(results, start=1):
-        if r["chapter_code"] != gold["chapter_code"]:
+        if r["chapter_code"].lower() != (gold.get("chapter_code") or "").strip().lower():
             continue
         if not strict or page is None:
             return i

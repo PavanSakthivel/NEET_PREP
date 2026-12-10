@@ -15,6 +15,17 @@ the main columns (they are pre-filled with candidate 1), then set keep=y. If
 the answer appears in more than one place (e.g. Class 11 and Class 12), list
 the extra places in also_ok as  chapter_code:page;chapter_code:page
 
+Columns: `question` is the stem plus the four option texts without labels (what
+search uses); opt_a..opt_d keep the options separately so the answer step can show
+them labelled (A)-(D). Set answer_ok=n when a formula/statement went missing in
+extraction and the question can no longer be answered from its text (it still
+works for retrieval scoring).
+
+This parser is only a sampler for the gold set. It reads plain page text, which
+is fine here. Do NOT reuse it to fill the production `pyqs` table: that needs
+right-margin clipping, (y, x) sorting for two-column options, and extraction of
+stem/option images into pyqs.media.
+
 Then score it:
     uv run python scripts/eval_retrieval.py --gold data/eval/pyq_gold.csv --show-misses
 
@@ -43,7 +54,7 @@ from app.config import settings
 OUT = ROOT / "data" / "eval" / "pyq_gold.csv"
 FIELDS = [
     "id", "keep", "split", "subject", "chapter_code", "page", "section", "also_ok",
-    "question", "answer", "year", "paper",
+    "question", "answer", "answer_ok", "opt_a", "opt_b", "opt_c", "opt_d", "year", "paper",
     "cand1", "cand2", "cand3",
 ]
 SUBJECTS = {"biology", "chemistry", "physics"}
@@ -163,7 +174,7 @@ def usable(q: dict) -> bool:
     letters = sum(c.isalpha() for c in text)
     if letters / max(len(text), 1) < 0.6:
         return False  # mostly symbols/digits: equations, garbled text
-    if sum(1 for c in text if ord(c) > 0x2FFF and not 0x2010 <= ord(c) <= 0x2BFF) > 2:
+    if sum(1 for c in text if 0xE000 <= ord(c) <= 0xF8FF) > 2:
         return False  # private-use glyphs = unreadable symbol font
     return True
 
@@ -245,6 +256,9 @@ def main() -> None:
                 "keep": "n", "split": "real", "subject": q["subject"],
                 "chapter_code": "", "page": "", "section": "", "also_ok": "",
                 "question": as_question(q), "answer": f"({q['answer']}) {q['options'][q['answer']]}",
+                "answer_ok": "y",
+                "opt_a": q["options"]["A"], "opt_b": q["options"]["B"],
+                "opt_c": q["options"]["C"], "opt_d": q["options"]["D"],
                 "year": q["year"], "paper": q["paper"], "cand1": "", "cand2": "", "cand3": "",
             }
             if conn is not None:

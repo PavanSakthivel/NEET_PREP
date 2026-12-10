@@ -12,7 +12,10 @@ from app.services.embeddings import _prefixes, to_pgvector
 from app.services.retrieval import HYBRID_SQL
 from scripts.eval_retrieval import first_rank
 from scripts.ingest_ncert import (
+    SECTION_RE,
     Line,
+    extract_lines,
+    _collapse_repeat,
     _decode_shifted,
     _repair_control_chars,
     chunk_section,
@@ -104,6 +107,114 @@ class TestEvalFirstRank(unittest.TestCase):
         gold = {"chapter_code": "kebo101", "page": "4", "section": "1.1 Diversity"}
         results = [{"chapter_code": "kebo101", "page_number": 8, "section_title": "1.1 DIVERSITY"}]
         self.assertEqual(first_rank(results, gold, strict=True), 1)
+
+
+class TestAlsoOkLocations(unittest.TestCase):
+    RESULTS = [
+        {"chapter_code": "kech203", "page_number": 316, "section_title": "9.4.4 Properties"},
+        {"chapter_code": "lech203", "page_number": 231, "section_title": "8.2.1 Preparation"},
+    ]
+    GOLD = {"chapter_code": "lech203", "page": "231", "section": "8.2.1 Preparation", "also_ok": ""}
+
+    def test_main_location_only(self) -> None:
+        self.assertEqual(first_rank(self.RESULTS, dict(self.GOLD), strict=True), 2)
+
+    def test_alternative_ranked_higher_wins(self) -> None:
+        gold = dict(self.GOLD, also_ok="kech203:316")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 1)
+
+    def test_main_ranked_higher_wins(self) -> None:
+        gold = dict(self.GOLD, chapter_code="kech203", page="316", section="", also_ok="lech203:231")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 1)
+
+    def test_alternative_on_wrong_page_ignored(self) -> None:
+        gold = dict(self.GOLD, also_ok="kech203:100")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 2)
+
+    def test_alternative_without_page_matches_any_page(self) -> None:
+        gold = dict(self.GOLD, also_ok="kech203")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 1)
+
+    def test_codes_are_case_insensitive(self) -> None:
+        gold = dict(self.GOLD, chapter_code="LECH203", also_ok="KECH203:316")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 1)
+        gold = dict(self.GOLD, chapter_code="LECH203")
+        self.assertEqual(first_rank(self.RESULTS, gold, strict=True), 2)
+
+
+class TestHeadingCleanup(unittest.TestCase):
+    def test_calculation_line_is_not_a_heading(self) -> None:
+        self.assertIsNone(SECTION_RE.match("3.30 ×103 mol NH3 (g) ×17 0 . g NH g"))
+        self.assertIsNotNone(SECTION_RE.match("4.4 Some Important Compounds of Transition Elements"))
+
+    def test_fake_bold_heading_is_extracted_once(self) -> None:
+        import tempfile
+
+        import pymupdf
+
+        doc = pymupdf.open()
+        page = doc.new_page(width=595, height=842)
+        # Heading drawn three times with sub-point offsets (fake bold), then body text.
+        for dx, dy in [(0, 0), (0.4, 0), (0, 0.4)]:
+            page.insert_text((60 + dx, 200 + dy), "4.4 Some Important Compounds", fontsize=14)
+        body = "Transition metals form many important compounds with oxygen and halogens in nature."
+        for i in range(12):
+            page.insert_text((60, 240 + 16 * i), body, fontsize=10)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fake_bold.pdf"
+            doc.save(path)
+            doc.close()
+            lines, _toc = extract_lines(path)
+        headings = [ln.text for ln in lines if "Important Compounds" in ln.text]
+        self.assertEqual(headings, ["4.4 Some Important Compounds"])
+
+    def test_word_level_fake_bold_spans_are_deduplicated(self) -> None:
+        import tempfile
+
+        import pymupdf
+
+        doc = pymupdf.open()
+        page = doc.new_page(width=595, height=842)
+        for word, base_x in [("4.4", 60), ("Some", 85), ("Important", 130), ("Compounds", 210)]:
+            for dx in (0.0, 0.15, 0.30, 0.45):
+                page.insert_text((base_x + dx, 200), word, fontsize=14)
+        body = "Transition metals form many important compounds with oxygen and halogens in nature."
+        for i in range(12):
+            page.insert_text((60, 240 + 16 * i), body, fontsize=10)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fake_bold_words.pdf"
+            doc.save(path)
+            doc.close()
+            lines, _toc = extract_lines(path)
+        joined = " ".join(ln.text for ln in lines[:4])
+        self.assertIn("4.4", joined)
+        self.assertEqual(joined.count("Some"), 1)
+        self.assertEqual(joined.count("Important"), 1)
+        self.assertEqual(joined.count("Compounds"), 1)
+
+    def test_collapse_repeat_handles_real_ncert_fake_bold_headings(self) -> None:
+        self.assertEqual(
+            _collapse_repeat(
+                "Some Some Important Important Important Important Important "
+                "Compounds of Compounds of Compounds of Compounds of Compounds of "
+                "Transition Transition Transition Transition Transition Elements Elements Elements"
+            ),
+            "Some Important Compounds of Transition Elements",
+        )
+        self.assertEqual(
+            _collapse_repeat(
+                "9.10 .10 .10 .10 .10 Importance Importance Importance "
+                "ofofofofof Diazonium Diazonium Salts in Salts in Synthesis Synthesis"
+            ),
+            "9.10 Importance of Diazonium Salts in Synthesis",
+        )
+        self.assertEqual(
+            _collapse_repeat(
+                "14.2.1 Respiratory Volumes and Respiratory V olumes and olumes and olumes and "
+                "Capacities Capacities Capacities"
+            ),
+            "14.2.1 Respiratory Volumes and Capacities",
+        )
 
 
 if __name__ == "__main__":
