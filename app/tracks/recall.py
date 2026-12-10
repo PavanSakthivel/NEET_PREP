@@ -11,9 +11,9 @@ Flow:
      NEET paper, because stems often label statements A-E or (a)-(d) and lettered options
      collide with them. The chosen number is mapped back to A-D. An optional "reasoning" field
      (off by default: on qwen2.5:7b it lowered accuracy and doubled latency) can come first.
-  5. An MCQ answer with no valid option number gets one repair request; if it still has none,
+  4. An MCQ answer with no valid option number gets one repair request; if it still has none,
      it is returned as not covered rather than as an explanation with no choice.
-  4. Resolve cited passage numbers directly from retrieved chunk metadata so
+  5. Resolve cited passage numbers directly from retrieved chunk metadata so
      chapter/section/page citations can never be hallucinated.
 """
 from __future__ import annotations
@@ -25,7 +25,13 @@ from typing import Callable, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from app.services.llm import LLMClient, OllamaClient
-from app.services.retrieval import hybrid_search
+from app.tracks.numerical import NUMERICAL_MSG, is_numerical_question
+from app.services.retrieval import (
+    POOL_MULTIPLIER,
+    SUBJECT_BOOST,
+    boost_subject,
+    hybrid_search,
+)
 
 Mode = Literal["simple", "crunch"]
 OptionLetter = Literal["A", "B", "C", "D"]
@@ -34,10 +40,8 @@ NOT_COVERED_MSG = "Not covered in NCERT."
 ERROR_MSG = "Sorry, I could not produce a reliable answer. Please try again."
 NO_OPTION_MSG = "I could not pick an option for this question from the NCERT passages."
 
-# Soft subject preference. Fused RRF scores are ~0.014-0.033, so 0.004 lets a same-subject chunk
-# overtake a few ranks of other-subject chunks without hiding a clearly better cross-subject hit.
-SUBJECT_BOOST = 0.004
-POOL_MULTIPLIER = 3  # candidates fetched per wanted passage when boosting
+# Re-exported alias for callers/tests referencing recall._boost_subject.
+_boost_subject = boost_subject
 
 LETTERS = ("A", "B", "C", "D")
 NUM_TO_LETTER = {"1": "A", "2": "B", "3": "C", "4": "D"}
@@ -67,14 +71,20 @@ _OPTION_LABEL_RE = re.compile(r"(?:^|(?<=\s))(?:\([A-Da-d]\)|[A-Da-d]\))(?!\s*:)
 _OPTION_NUM_RE = re.compile(r"^\s*(?:option\s*)?\(?([1-4])\)?(?:\s|$|[.):\-])", re.I)
 
 
-def _inline_options_re(labels: tuple[str, str, str, str]) -> re.Pattern:
-    # Greedy stem, so the LAST "(A) .. (B) .. (C) .. (D)" run in the text is taken as the options.
-    a, b, c, d = (re.escape(f"({x})") for x in labels)
+def _inline_options_re(labels: tuple[str, str, str, str], *, open_paren: bool = True) -> re.Pattern:
+    # Greedy stem, so the LAST "(A) .. (B) .. (C) .. (D)" (or "A) .. D)") run is taken as options.
+    a, b, c, d = (re.escape(f"({x})" if open_paren else f"{x})") for x in labels)
     return re.compile(rf"^(?P<stem>.*\S)\s+{a}\s*(?P<A>.+?)\s+{b}\s*(?P<B>.+?)\s+{c}\s*(?P<C>.+?)\s+{d}\s*(?P<D>.+?)\s*$", re.S)
 
 
 # Uppercase first: "(a)-(d)" in a stem usually labels statements, with options "(A)-(D)" after it.
-_INLINE_OPTION_RES = [_inline_options_re(lab) for lab in (tuple("ABCD"), tuple("1234"), tuple("abcd"))]
+_INLINE_OPTION_RES = [
+    _inline_options_re(tuple("ABCD"), open_paren=True),
+    _inline_options_re(tuple("1234"), open_paren=True),
+    _inline_options_re(tuple("ABCD"), open_paren=False),
+    _inline_options_re(tuple("1234"), open_paren=False),
+    _inline_options_re(tuple("abcd"), open_paren=True),
+]
 
 
 class Citation(BaseModel):
@@ -107,6 +117,17 @@ class AnswerResult(BaseModel):
     valid_json: bool = True
     warning: str | None = None
     reasoning: str = ""  # the model's statement/option check (MCQs only); for debugging, not shown
+
+    def unique_citations(self) -> list[Citation]:
+        """Deduplicate citations that point to the same chapter, section, and page for display."""
+        seen: set[tuple[str, str | None, int]] = set()
+        out: list[Citation] = []
+        for c in self.citations:
+            key = (c.chapter_code, c.section_title, c.page_number)
+            if key not in seen:
+                seen.add(key)
+                out.append(c)
+        return out
 
 
 class _LLMPayload(BaseModel):
@@ -202,9 +223,11 @@ def _build_system_prompt(mode: Mode, is_mcq: bool, reasoning: bool = True) -> st
             "or items, NOT options. "
             + check
             + "Set \"selected_option\" to the single correct option NUMBER as a string (\"1\", "
-            "\"2\", \"3\" or \"4\"). In \"answer\", explain the correct choice to a student by "
-            "its content; do not refer to options by number. "
-            "Watch out for negative phrasing such as 'incorrect', 'not', or 'except'."
+            "\"2\", \"3\" or \"4\"). In \"answer\", explain WHY your chosen option answers the "
+            "question based on the passages (do not refer to options by number, and for negative "
+            "questions like 'incorrect', 'not', or 'except', explicitly state why that option is "
+            "incorrect or does not apply rather than quoting it bare). Make sure \"answer\" and "
+            "\"selected_option\" agree."
         )
         keys = (
             ("\"reasoning\" (string), " if reasoning else "")
@@ -279,19 +302,6 @@ def _resolve_citations(indices: list[int], passages: list[dict]) -> list[Citatio
     return out
 
 
-def _boost_subject(passages: list[dict], subject: str | None, k: int) -> list[dict]:
-    """Top-k of `passages`, nudging chunks from `subject` up by SUBJECT_BOOST (soft preference)."""
-    if not subject:
-        return passages[:k]
-    ranked = sorted(
-        passages,
-        # score is a Postgres numeric, i.e. Decimal in psycopg: convert before adding a float
-        key=lambda r: float(r.get("score") or 0.0) + (SUBJECT_BOOST if r.get("subject") == subject else 0.0),
-        reverse=True,
-    )
-    return ranked[:k]
-
-
 _JSON_REPAIR_MSG = "Your reply was not valid JSON matching the required schema. "
 _OPTION_REPAIR_MSG = (
     "You did not choose an option. Reply with the same JSON object, setting \"selected_option\" "
@@ -300,11 +310,17 @@ _OPTION_REPAIR_MSG = (
 
 
 def _call_llm(
-    client: LLMClient, messages: list[dict], schema: dict
+    client: LLMClient,
+    messages: list[dict],
+    schema: dict,
+    *,
+    temperature: float = 0.1,
+    seed: int | None = None,
 ) -> tuple[_LLMPayload | None, str, Exception | None]:
     """One schema-constrained call, with one retry if the reply does not parse."""
     raw_reply = ""
     last_err: Exception | None = None
+    extra = {"seed": seed} if seed is not None else {}
     for attempt in range(2):
         call_messages = messages if attempt == 0 else messages + [
             {"role": "assistant", "content": raw_reply},
@@ -316,7 +332,13 @@ def _call_llm(
                 + ".",
             },
         ]
-        raw_reply = client.chat(call_messages, json_mode=True, temperature=0.1, json_schema=schema)
+        raw_reply = client.chat(
+            call_messages,
+            json_mode=True,
+            temperature=temperature,
+            json_schema=schema,
+            **extra,
+        )
         try:
             return _LLMPayload.model_validate(_extract_json_object(raw_reply)), raw_reply, None
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
@@ -335,6 +357,8 @@ def answer_question(
     llm: LLMClient | None = None,
     retriever: Callable[..., list[dict]] | None = None,
     reasoning: bool = False,
+    temperature: float = 0.1,
+    seed: int | None = None,
 ) -> AnswerResult:
     """Answer a NEET question strictly from top-k retrieved NCERT passages with citations.
     `options` is {"A": .., "D": ..}; if omitted, inline "(A) .. (D) .." options are parsed out.
@@ -342,11 +366,25 @@ def answer_question(
     client = llm or OllamaClient()
     if not _has_options(options):
         question, options = split_inline_options(question)
+    if is_numerical_question(question, options):
+        # Plan rule: never trust LLM arithmetic. Calculations belong to Track B (code computes).
+        return AnswerResult(
+            covered=False,
+            answer=NUMERICAL_MSG,
+            selected_option=None,
+            citations=[],
+            retrieved_passages=[],
+            search_query="",
+            mode=mode,
+            model=client.model,
+            valid_json=True,
+            warning="numerical_question",
+        )
     search_fn = retriever or hybrid_search
     search_query = build_search_query(question, options)
     # Never hard-filter by subject. With a subject, over-fetch unfiltered and softly re-rank.
     pool_k = k * POOL_MULTIPLIER if subject else k
-    passages = _boost_subject(search_fn(conn, search_query, subject=None, k=pool_k), subject, k)
+    passages = boost_subject(search_fn(conn, search_query, subject=None, k=pool_k), subject, k)
 
     if not passages:
         return AnswerResult(
@@ -373,7 +411,9 @@ def answer_question(
     ]
 
     schema = _response_schema(is_mcq, reasoning)
-    payload, raw_reply, last_err = _call_llm(client, messages, schema)
+    payload, raw_reply, last_err = _call_llm(
+        client, messages, schema, temperature=temperature, seed=seed
+    )
     if payload is None:
         return AnswerResult(
             covered=False,
@@ -404,7 +444,6 @@ def answer_question(
 
     citations = _resolve_citations(payload.cited_passages, passages)
     selected = _normalize_option(payload.selected_option) if is_mcq else None
-    warning = None
     if is_mcq and citations and selected is None:
         # One targeted repair: ask only for the missing option number.
         first_option = payload.selected_option
@@ -415,12 +454,27 @@ def answer_question(
                 {"role": "user", "content": _OPTION_REPAIR_MSG},
             ],
             schema,
+            temperature=temperature,
+            seed=seed,
         )
         repaired = _normalize_option(repair.selected_option) if repair else None
         if repair is not None and repair.covered and repaired is not None:
             repaired_cites = _resolve_citations(repair.cited_passages, passages)
             payload, selected = repair, repaired
             citations = repaired_cites or citations
+        elif repair is not None and not repair.covered:
+            return AnswerResult(
+                covered=False,
+                answer=repair.answer.strip() or NOT_COVERED_MSG,
+                selected_option=None,
+                citations=[],
+                retrieved_passages=passages,
+                search_query=search_query,
+                mode=mode,
+                model=client.model,
+                valid_json=True,
+                reasoning=repair.reasoning.strip() or payload.reasoning.strip(),
+            )
         else:
             return AnswerResult(
                 covered=False,
@@ -468,6 +522,6 @@ def answer_question(
         mode=mode,
         model=client.model,
         valid_json=True,
-        warning=warning,
+        warning=None,
         reasoning=payload.reasoning.strip(),
     )

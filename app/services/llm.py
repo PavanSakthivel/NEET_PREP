@@ -1,8 +1,8 @@
 """Swappable LLM client interface with local Ollama implementation.
 
-Keeps LLM transport, retries, and structured-JSON handling in one place so
-services (Track A Q&A, MCQ verification, grill follow-ups) stay testable with
-mock clients and can later swap between local models or API fallbacks via config.
+Keeps LLM transport and structured-JSON handling in one place so services
+(Track A Q&A, MCQ verification, grill follow-ups) stay testable with mock
+clients and can later swap between local models or API fallbacks via config.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ class LLMClient(Protocol):
         *,
         json_mode: bool = False,
         temperature: float = 0.1,
+        seed: int | None = None,
         json_schema: dict | None = None,
     ) -> str: ...
 
@@ -69,16 +70,20 @@ class OllamaClient:
         *,
         json_mode: bool = False,
         temperature: float = 0.1,
+        seed: int | None = None,
         json_schema: dict | None = None,
     ) -> str:
         """Send a chat request. `json_schema` (a JSON Schema dict) makes Ollama constrain the
         output to that schema, including key order; it falls back to plain JSON mode if this
         Ollama version rejects schemas."""
         url = f"{self.base_url}/api/chat"
+        options: dict = {"temperature": temperature, "num_ctx": settings.local_llm_num_ctx}
+        if seed is not None:
+            options["seed"] = seed
         body: dict = {
             "model": self.model,
             "stream": False,
-            "options": {"temperature": temperature, "num_ctx": settings.local_llm_num_ctx},
+            "options": options,
             "messages": messages,
         }
         if json_schema is not None:

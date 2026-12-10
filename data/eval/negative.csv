@@ -9,3 +9,6 @@ neg-science-4,out_of_syllabus,Describe the structure of the SARS-CoV-2 spike pro
 neg-mcq-1,out_of_syllabus_mcq,Which planet had the most confirmed moons in 2023? (A) Jupiter (B) Saturn (C) Uranus (D) Neptune
 neg-mcq-2,out_of_syllabus_mcq,The 2019 Nobel Prize in Chemistry was awarded for the development of (A) CRISPR genome editing (B) lithium-ion batteries (C) click chemistry (D) cryo-electron microscopy
 neg-mcq-3,out_of_syllabus_mcq,Metformin belongs to which drug class? (A) Biguanides (B) Sulfonylureas (C) Statins (D) Beta blockers
+neg-num-1,numerical,A block of mass 5 kg is pulled with a force of 20 N. Calculate the acceleration.
+neg-num-2,numerical,A car accelerates from rest at 2 m/s^2 for 10 s. Find the distance travelled.
+neg-num-3,numerical,What is the pH of a 0.01 M HCl solution?

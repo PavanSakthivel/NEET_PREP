@@ -10,11 +10,13 @@ import unittest
 from decimal import Decimal
 
 from app.tracks import recall as R
+from app.tracks.numerical import is_numerical_question
 from scripts.eval_answers import (
     extract_stem_and_options,
     grade_result,
     parse_answer_letter,
 )
+from scripts.eval_refusals import classify_refusal
 
 OPTS = {"A": "algae", "B": "fungi", "C": "angiosperms", "D": "gymnosperms"}
 
@@ -34,8 +36,13 @@ class FakeLLM:
         self.replies = list(replies)
         self.calls: list[dict] = []
 
-    def chat(self, messages, *, json_mode=False, temperature=0.1, json_schema=None):
-        self.calls.append({"messages": messages, "json_schema": json_schema})
+    def chat(self, messages, *, json_mode=False, temperature=0.1, seed=None, json_schema=None):
+        self.calls.append({
+            "messages": messages,
+            "json_schema": json_schema,
+            "temperature": temperature,
+            "seed": seed,
+        })
         return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
 
 
@@ -46,7 +53,7 @@ def payload(**kw) -> str:
 
 
 def run(reply, options=OPTS, question="Double fertilisation is exhibited by", subject=None, passages=None, k=5,
-        reasoning=False):
+        reasoning=False, temperature=0.1, seed=None):
     pas = passages if passages is not None else [passage(i) for i in range(1, 6)]
     seen = {}
 
@@ -55,8 +62,10 @@ def run(reply, options=OPTS, question="Double fertilisation is exhibited by", su
         return pas
 
     llm = reply if isinstance(reply, FakeLLM) else FakeLLM(reply)
-    res = R.answer_question(None, question, options=options, subject=subject, k=k, llm=llm, retriever=retriever,
-                            reasoning=reasoning)
+    res = R.answer_question(
+        None, question, options=options, subject=subject, k=k, llm=llm, retriever=retriever,
+        reasoning=reasoning, temperature=temperature, seed=seed,
+    )
     return res, llm, seen
 
 
@@ -78,6 +87,13 @@ class QueryTests(unittest.TestCase):
     def test_split_inline_numbered_options(self):
         _, opts = R.split_inline_options("Pick one (1) algae (2) fungi (3) angiosperms (4) gymnosperms")
         self.assertEqual(opts, OPTS)
+
+    def test_split_inline_right_paren_options(self):
+        stem, opts = R.split_inline_options("Pick one A) algae B) fungi C) angiosperms D) gymnosperms")
+        self.assertEqual(stem, "Pick one")
+        self.assertEqual(opts, OPTS)
+        _, num_opts = R.split_inline_options("Pick one 1) algae 2) fungi 3) angiosperms 4) gymnosperms")
+        self.assertEqual(num_opts, OPTS)
 
     def test_split_takes_last_run_and_keeps_lowercase_items(self):
         q = "Phenotypes? (a) son (b) daughter (c) both (d) none. Choose: (A) (a) and (b) (B) (b) only (C) (c) only (D) (d) only"
@@ -202,10 +218,24 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(len(llm.calls), 2)
 
     def test_repair_that_refuses_is_not_covered(self):
-        llm = FakeLLM(payload(selected_option=None), payload(selected_option=None, covered=False))
+        llm = FakeLLM(payload(selected_option=None), payload(selected_option=None, covered=False, answer=""))
         res, _, _ = run(llm)
         self.assertFalse(res.covered)
-        self.assertEqual(res.answer, R.NO_OPTION_MSG)
+        self.assertEqual(res.answer, R.NOT_COVERED_MSG)
+        self.assertIsNone(res.warning)
+
+    def test_temperature_and_seed_forwarded(self):
+        _, llm, _ = run(payload(), temperature=0.0, seed=42)
+        self.assertEqual(llm.calls[0]["temperature"], 0.0)
+        self.assertEqual(llm.calls[0]["seed"], 42)
+
+    def test_unique_citations_deduplicates_same_page_chunks(self):
+        p1 = passage(1)
+        p2 = {**passage(1), "chunk_id": 2}
+        p3 = passage(3)
+        res, _, _ = run(payload(cited_passages=[1, 2, 3]), passages=[p1, p2, p3])
+        self.assertEqual([c.passage_num for c in res.citations], [1, 2, 3])
+        self.assertEqual([c.passage_num for c in res.unique_citations()], [1, 3])
 
     def test_repair_keeps_original_citations_if_new_ones_invalid(self):
         llm = FakeLLM(payload(selected_option=None, cited_passages=[2]),
@@ -340,6 +370,59 @@ class EvalAnswersHelperTests(unittest.TestCase):
 
         res_abs, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[]))
         self.assertEqual(grade_result(res_abs, row)["verdict"], "abstained")
+
+    def test_classify_refusal_separates_invalid_json_from_refusal(self):
+        res_ref, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[]))
+        self.assertEqual(classify_refusal(res_ref), "refused")
+
+        res_leak, _, _ = run(payload(covered=True, selected_option="1", cited_passages=[1]))
+        self.assertEqual(classify_refusal(res_leak), "leaked")
+
+        res_err, _, _ = run("not json")
+        self.assertEqual(classify_refusal(res_err), "error")
+
+
+class NumericalGuardTests(unittest.TestCase):
+    def test_detects_calculation_questions(self):
+        for q in (
+            "A block of mass 5 kg is pulled with a force of 20 N. Calculate the acceleration.",
+            "The wavelength of light is 500 nm. Find the frequency.",
+            "What is the pH of a 0.01 M HCl solution?",
+            "The physical quantity that has the same dimensional formula as pressure is",
+        ):
+            self.assertTrue(is_numerical_question(q), q)
+
+    def test_numeric_options_count_as_a_signal(self):
+        opts = {"A": "11 MR2/32", "B": "9 MR2/32", "C": "13 MR2/32", "D": "15 MR2/32"}
+        self.assertTrue(is_numerical_question("Disc of radius 2 m and mass 3 kg has moment of inertia", opts))
+
+    def test_recall_questions_with_numbers_are_not_blocked(self):
+        for q in (
+            "How many chromosomes does a human cell have?",
+            "Which year was the structure of DNA discovered?",
+            "Double fertilisation is exhibited by",
+            "Which one of the following statements is correct? A. x B. y",
+        ):
+            self.assertFalse(is_numerical_question(q), q)
+
+    def test_answer_question_refuses_without_retrieval_or_llm(self):
+        llm = FakeLLM(payload())
+        called = []
+
+        def retriever(conn, q, subject=None, k=5):
+            called.append(q)
+            return [passage(1)]
+
+        res = R.answer_question(
+            None, "A block of mass 5 kg is pulled with a force of 20 N. Calculate the acceleration.",
+            llm=llm, retriever=retriever,
+        )
+        self.assertFalse(res.covered)
+        self.assertEqual(res.warning, "numerical_question")
+        self.assertEqual(res.citations, [])
+        self.assertEqual(llm.calls, [])
+        self.assertEqual(called, [])
+        self.assertEqual(classify_refusal(res), "refused")
 
 
 if __name__ == "__main__":

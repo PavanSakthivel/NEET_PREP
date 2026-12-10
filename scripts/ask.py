@@ -33,6 +33,8 @@ def main() -> None:
     ap.add_argument("--mode", choices=["simple", "crunch"], default="simple")
     ap.add_argument("-k", type=int, default=5, help="number of NCERT passages to retrieve")
     ap.add_argument("--model", help="override Ollama model name (defaults to LOCAL_LLM_MODEL)")
+    ap.add_argument("--temperature", type=float, default=0.1, help="LLM sampling temperature (default 0.1)")
+    ap.add_argument("--seed", type=int, default=None, help="optional Ollama random seed for reproducible output")
     ap.add_argument("--show-passages", action="store_true", help="print retrieved NCERT passages")
     ap.add_argument("--json", action="store_true", dest="as_json", help="print raw JSON output")
     ap.add_argument("--reasoning", action="store_true",
@@ -51,6 +53,8 @@ def main() -> None:
                 k=args.k,
                 llm=client,
                 reasoning=args.reasoning,
+                temperature=args.temperature,
+                seed=args.seed,
             )
     except (EmbeddingError, LLMError) as exc:
         sys.exit(f"Error: {exc}")
@@ -68,9 +72,10 @@ def main() -> None:
     if result.reasoning:
         print(f"\nReasoning: {result.reasoning}")
 
-    if result.citations:
+    unique_cites = result.unique_citations()
+    if unique_cites:
         print("\nCitations:")
-        for c in result.citations:
+        for c in unique_cites:
             print(f"  [{c.passage_num}] {c.format_short()}")
     elif result.covered:
         print("\nCitations: (none returned)")
