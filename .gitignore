@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & Secrets
+.env
+
+# Data & Media (large PDFs and extracted images)
+data/ncert/*.pdf
+data/pyqs/*.pdf
+data/media/*
+!data/ncert/.gitkeep
+!data/pyqs/.gitkeep
+!data/media/.gitkeep
+
+# Docker volumes
+pgdata/
+
+# Generated on every run (re-create with the scripts)
+data/ncert/chunks_preview.jsonl
+data/eval/last_run.jsonl

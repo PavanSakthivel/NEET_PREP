@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title | default("NEET Study Prototype") }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+    <header class="bg-white border-b border-slate-200 px-6 py-4">
+        <div class="max-w-6xl mx-auto flex items-center justify-between">
+            <h1 class="text-xl font-bold text-indigo-700">NEET Study Prototype</h1>
+            <span class="text-xs text-slate-500">Three-Track Engine · PYQ-Only Mocks</span>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-8">
+        {% block content %}
+        <div class="bg-white rounded-lg border border-slate-200 p-6 shadow-sm">
+            <h2 class="text-lg font-semibold mb-2">Workspace Ready</h2>
+            <p class="text-sm text-slate-600">
+                FastAPI + Jinja2 + HTMX + Alpine.js + Tailwind + KaTeX (mhchem) + Chart.js scaffolded.
+            </p>
+            <p class="text-xs text-slate-500 mt-3">
+                Configured DOCS_ROOT: <code class="bg-slate-100 px-1.5 py-0.5 rounded">{{ docs_root }}</code>
+            </p>
+        </div>
+        {% endblock %}
+    </main>
+</body>
+</html>

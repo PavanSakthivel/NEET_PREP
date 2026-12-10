@@ -1,0 +1,32 @@
+[project]
+name = "neet-study-prototype"
+version = "0.1.0"
+description = "NEET UG Study Prototype with Three-Track Engine, Hybrid RAG (pgvector + tsvector), and PYQ-Only Mocks"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "jinja2>=3.1.4",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "psycopg[binary]>=3.2.0",
+    "pgvector>=0.3.6",
+    "pymupdf>=1.24.0",
+    "pdfplumber>=0.11.0",
+    "sympy>=1.13.0",
+    "pint>=0.24.0",
+    "fsrs>=4.1.0",
+    "rapidfuzz>=3.10.0",
+    "httpx>=0.27.0",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

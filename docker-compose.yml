@@ -1,0 +1,35 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: neet_study_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neet_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-neet_study}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neet} -d ${POSTGRES_DB:-neet_study}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: neet_study_app
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./app:/app/app
+      - ./data:/app/data
+
+volumes:
+  pgdata:

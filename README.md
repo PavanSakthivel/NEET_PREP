@@ -1,0 +1,41 @@
+# NEET Study Prototype
+
+Applied AI & Systems prototype for NEET UG preparation featuring:
+- **Three-Track Engine:** Track A (Recall — NCERT Hybrid RAG), Track B (Computation — `sympy` + `pint` parametric templates), Track C (Concept — NCERT RAG + curated named-reaction table).
+- **Hybrid Search:** PostgreSQL + `pgvector` + `tsvector` inside Docker Compose.
+- **PYQ-Only Mock Exams:** Enforced at the database level (`mock_questions.question_id` -> `pyqs.question_id`).
+
+## Project Structure
+
+```
+neet-study-prototype/
+├── app/
+│   ├── main.py              # FastAPI entrypoint
+│   ├── config.py            # Settings loaded from .env
+│   ├── routes/              # Web & API routes
+│   ├── services/            # Retrieval, PYQ, Mock, Mistake, FSRS services
+│   ├── tracks/              # Track A (Recall), Track B (Computation), Track C (Concept)
+│   └── templates/           # Jinja2 + HTMX + Alpine.js + Tailwind + KaTeX
+├── db/
+│   └── init.sql             # Postgres + pgvector schema
+├── data/
+│   ├── ncert/               # manifest.json & NCERT metadata
+│   ├── pyqs/                # Parsed PYQ JSON/media
+│   └── media/               # Extracted stem & option images
+├── scripts/                 # PDF inspection & ingestion pipelines
+├── tests/                   # Automated template, mock-scoring & retrieval tests
+├── docker-compose.yml
+└── pyproject.toml
+```
+
+## Quick Start
+
+1. Copy `.env.example` to `.env` and verify `DOCS_ROOT=D:/NEET_CHATBOT_DOCS`.
+2. Start PostgreSQL (`pgvector`):
+   ```bash
+   docker compose up -d db
+   ```
+3. Run the FastAPI app:
+   ```bash
+   uvicorn app.main:app --reload
+   ```
