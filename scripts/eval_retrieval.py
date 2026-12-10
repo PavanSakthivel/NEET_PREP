@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT))
 import psycopg
 
 from app.config import settings
-from app.services.retrieval import hybrid_search
+from app.services.retrieval import POOL_MULTIPLIER, boost_subject, hybrid_search
 
 GOLD = ROOT / "data" / "eval" / "gold.csv"
 LAST_RUN = ROOT / "data" / "eval" / "last_run.jsonl"
@@ -114,7 +114,9 @@ def main() -> None:
     ap.add_argument("--gold", type=Path, default=GOLD)
     ap.add_argument("-k", type=int, default=5)
     ap.add_argument("--split", choices=["dev", "test", "real"], help="evaluate only dev or held-out test split")
-    ap.add_argument("--use-subject", action="store_true", help="filter the search by the question's subject")
+    subj_group = ap.add_mutually_exclusive_group()
+    subj_group.add_argument("--use-subject", action="store_true", help="hard-filter the search by the question's subject")
+    subj_group.add_argument("--soft-subject", action="store_true", help="soft-boost the question's subject (matches Track A recall.py)")
     ap.add_argument("--show-misses", action="store_true", help="list questions where the strict hit@k failed")
     args = ap.parse_args()
 
@@ -133,9 +135,17 @@ def main() -> None:
 
     with psycopg.connect(settings.database_url) as conn, LAST_RUN.open("w", encoding="utf-8") as out:
         for n, g in enumerate(gold, start=1):
-            results = hybrid_search(
-                conn, g["question"], subject=g["subject"] if args.use_subject else None, k=args.k
-            )
+            if args.soft_subject:
+                pool_k = args.k * POOL_MULTIPLIER
+                results = boost_subject(
+                    hybrid_search(conn, g["question"], subject=None, k=pool_k),
+                    g["subject"],
+                    args.k,
+                )
+            else:
+                results = hybrid_search(
+                    conn, g["question"], subject=g["subject"] if args.use_subject else None, k=args.k
+                )
             s, c = first_rank(results, g, True), first_rank(results, g, False)
             strict_all.append(s)
             chapter_all.append(c)
@@ -153,7 +163,8 @@ def main() -> None:
             if n % 25 == 0:
                 print(f"  ...{n}/{len(gold)}")
 
-    print(f"\nEmbedding model: {settings.embedding_model}   k={args.k}   subject filter: {args.use_subject}\n")
+    subj_mode = "soft" if args.soft_subject else ("hard" if args.use_subject else "none")
+    print(f"\nEmbedding model: {settings.embedding_model}   k={args.k}   subject mode: {subj_mode}\n")
     print(summarise("STRICT (page)", strict_all, args.k))
     print(summarise("CHAPTER only", chapter_all, args.k))
     if len(by_split) > 1:

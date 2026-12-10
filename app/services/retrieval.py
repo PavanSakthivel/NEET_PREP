@@ -15,6 +15,12 @@ from app.services.embeddings import embed_query, to_pgvector
 
 RRF_K = 60  # standard RRF constant: score = sum(1 / (RRF_K + rank))
 
+# Soft subject preference shared by Track A and retrieval evaluation. Fused RRF scores
+# are ~0.014-0.033, so 0.004 lets a same-subject chunk overtake a few ranks of other-subject
+# chunks without hiding a clearly better cross-subject hit.
+SUBJECT_BOOST = 0.004
+POOL_MULTIPLIER = 3  # candidates fetched per wanted passage when soft-boosting
+
 # Sparse side extracts unique English-stemmed lexemes from the query, computes
 # BM25-style IDF for each lexeme against the (optionally subject-filtered) corpus,
 # and sums idf * normalized ts_rank per chunk. This keeps rare domain terms (e.g.
@@ -90,6 +96,19 @@ LIMIT %(k)s
 """
 
 
+def boost_subject(passages: list[dict], subject: str | None, k: int) -> list[dict]:
+    """Top-k of `passages`, nudging chunks from `subject` up by SUBJECT_BOOST (soft preference)."""
+    if not subject:
+        return passages[:k]
+    ranked = sorted(
+        passages,
+        # score is a Postgres numeric, i.e. Decimal in psycopg: convert before adding a float
+        key=lambda r: float(r.get("score") or 0.0) + (SUBJECT_BOOST if r.get("subject") == subject else 0.0),
+        reverse=True,
+    )
+    return ranked[:k]
+
+
 def hybrid_search(
     conn,
     question: str,
@@ -102,24 +121,36 @@ def hybrid_search(
     """Top-k chunks for a question, best first. Each result is a dict with
     chunk_id, subject, class_level, chapter_code, chapter_title, section_title,
     page_number, content, score."""
+    effective_pool = max(pool, k)
     vec = qvec_override if qvec_override is not None else embed_query(question)
     qvec = to_pgvector(vec)
     with conn.cursor(row_factory=dict_row) as cur:
         # When filtering by subject, widen HNSW search so post-filtering does not
         # starve the dense candidate pool (pgvector default ef_search is 40).
+        # Restore the previous setting afterwards so it does not leak across queries
+        # sharing the same transaction.
+        prev_ef: str | None = None
+        adjusted_ef = False
         if subject is not None and not getattr(conn, "autocommit", False):
-            ef_search = max(pool * 4, 100)
+            ef_search = max(effective_pool * 4, 100)
+            row = cur.execute("SELECT current_setting('hnsw.ef_search', true) AS val").fetchone()
+            prev_ef = row["val"] if row else None
             cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(ef_search),))
-        cur.execute(
-            HYBRID_SQL,
-            {
-                "qtext": question,
-                "qvec": qvec,
-                "subj": subject,
-                "model": settings.embedding_model,
-                "pool": pool,
-                "k": k,
-                "rrf_k": RRF_K,
-            },
-        )
-        return cur.fetchall()
+            adjusted_ef = True
+        try:
+            cur.execute(
+                HYBRID_SQL,
+                {
+                    "qtext": question,
+                    "qvec": qvec,
+                    "subj": subject,
+                    "model": settings.embedding_model,
+                    "pool": effective_pool,
+                    "k": k,
+                    "rrf_k": RRF_K,
+                },
+            )
+            return cur.fetchall()
+        finally:
+            if adjusted_ef and prev_ef is not None:
+                cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (prev_ef,))

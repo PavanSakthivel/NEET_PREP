@@ -624,6 +624,7 @@ def chunk_section(words: list[tuple[str, int]]) -> list[tuple[int, str]]:
     """Return (page, text) chunks, preferring to cut at sentence ends."""
     chunks: list[tuple[int, str]] = []
     start = 0
+    prev_end = 0
     while start < len(words):
         end = min(start + MAX_WORDS, len(words))
         if end < len(words):
@@ -633,14 +634,18 @@ def chunk_section(words: list[tuple[str, int]]) -> list[tuple[int, str]]:
                     end = j
                     break
         piece = words[start:end]
-        text = " ".join(w for w, _ in piece)
         if chunks and len(piece) < MIN_WORDS:
-            page, prev = chunks.pop()
-            chunks.append((page, prev + " " + text))
+            # Append only the non-overlapping tail so overlap words are not duplicated.
+            tail = " ".join(w for w, _ in words[prev_end:end])
+            if tail:
+                page, prev = chunks.pop()
+                chunks.append((page, prev + " " + tail))
         else:
+            text = " ".join(w for w, _ in piece)
             chunks.append((piece[0][1], text))
         if end >= len(words):
             break
+        prev_end = end
         start = max(end - OVERLAP_WORDS, start + 1)
     return chunks
 
