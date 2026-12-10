@@ -23,3 +23,4 @@ pgdata/
 # Generated on every run (re-create with the scripts)
 data/ncert/chunks_preview.jsonl
 data/eval/last_run.jsonl
+data/eval/last_answer_run.jsonl
