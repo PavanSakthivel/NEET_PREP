@@ -1,0 +1,513 @@
+"""Statement-type questions: the LLM judges each statement, CODE picks the option.
+
+NEET asks many questions whose options are patterns of true/false statements:
+
+  two_statements     "Statement I: ... Statement II: ..."  ->  "Statement I is correct but II is incorrect"
+  assertion_reason   "Assertion (A): ... Reason (R): ..."  ->  "Both A and R are true and R explains A"
+  labelled           "A. ... B. ... C. ... Choose: A, C and D only"
+  count              "A. ... B. ... How many of the above are correct?  ->  Two"
+  option_statements  "Which of the following is incorrect?"  (each option is a statement)
+
+A 7B model reading the whole question at once often gets the right facts but the wrong option.
+Here the model only returns one verdict per statement (true / false / not_covered), each tied to a
+numbered NCERT passage. Code then finds the single option consistent with those verdicts. If any
+statement the options depend on is not decided by a passage, or no option (or more than one)
+fits, the question is returned as not covered instead of guessing.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, ValidationError
+
+from app.services.llm import LLMClient
+from app.tracks.recall import (
+    LETTERS,
+    NOT_COVERED_MSG,
+    AnswerResult,
+    _extract_json_object,
+    _resolve_citations,
+    format_passages,
+)
+
+Kind = Literal["two_statements", "assertion_reason", "labelled", "count", "option_statements"]
+Truth = dict[str, bool]
+
+STATEMENT_NOT_DECIDED_MSG = (
+    "The NCERT passages do not decide every statement in this question, so I won't pick an option."
+)
+NO_UNIQUE_OPTION_MSG = (
+    "My statement-by-statement check does not match exactly one option, so I won't pick one."
+)
+
+
+@dataclass
+class StatementQuestion:
+    kind: Kind
+    lead: str
+    statements: list[tuple[str, str]]  # (label, text)
+    # Per option letter: the truth pattern it claims (labelled / two_statements / assertion_reason),
+    # a count (count), or nothing (option_statements, decided by `polarity`).
+    option_truths: dict[str, Truth] = field(default_factory=dict)
+    option_counts: dict[str, int] = field(default_factory=dict)
+    option_explains: dict[str, bool | None] = field(default_factory=dict)
+    polarity: bool = True  # option_statements: True = pick the true one, False = the false one
+
+
+# ---------------------------------------------------------------- parsing
+
+_END_OF_STATEMENTS = re.compile(
+    r"\s*(?:In the light of|Choose the|Select the|Choose from|Pick the|Which of the above|"
+    r"How many of the above|Identify the correct|Mark the correct|Codes?\s*:)",
+    re.I,
+)
+_TRUE_WORDS = r"(?:true|correct|right|valid)"
+_FALSE_WORDS = r"(?:false|incorrect|not\s+correct|wrong|not\s+true|invalid)"
+
+
+def _cut_at_end(text: str) -> str:
+    m = _END_OF_STATEMENTS.search(text)
+    return (text[: m.start()] if m else text).strip().rstrip(".;,")
+
+
+def _truth_word(text: str) -> bool | None:
+    t = text.strip().lower()
+    if re.match(_FALSE_WORDS, t):
+        return False
+    if re.match(_TRUE_WORDS, t):
+        return True
+    return None
+
+
+def _parse_two_statement_option(opt: str) -> Truth | None:
+    o = re.sub(r"\s+", " ", opt.replace("–", "-")).strip().rstrip(".")
+    m = re.match(rf"^Both Statement I and Statement II are ({_FALSE_WORDS}|{_TRUE_WORDS})$", o, re.I)
+    if m:
+        v = _truth_word(m.group(1))
+        return None if v is None else {"I": v, "II": v}
+    m = re.match(
+        rf"^Statement I is ({_FALSE_WORDS}|{_TRUE_WORDS}),? (?:but|and) Statement II is "
+        rf"({_FALSE_WORDS}|{_TRUE_WORDS})$",
+        o,
+        re.I,
+    )
+    if m:
+        a, b = _truth_word(m.group(1)), _truth_word(m.group(2))
+        return None if a is None or b is None else {"I": a, "II": b}
+    return None
+
+
+def _parse_ar_option(opt: str) -> tuple[Truth, bool | None] | None:
+    o = re.sub(r"[()]", "", opt)
+    o = re.sub(r"\s+", " ", o).strip().rstrip(".")
+    o = re.sub(r"\bAssertion\b", "A", o, flags=re.I)
+    o = re.sub(r"\bReason\b", "R", o, flags=re.I)
+    m = re.match(
+        rf"^Both A and R are {_TRUE_WORDS},? (?:and|but) R is (not )?the correct explanation of A$",
+        o,
+        re.I,
+    )
+    if m:
+        return {"A": True, "R": True}, m.group(1) is None
+    m = re.match(rf"^Both A and R are {_FALSE_WORDS}$", o, re.I)
+    if m:
+        return {"A": False, "R": False}, None
+    m = re.match(
+        rf"^A is ({_FALSE_WORDS}|{_TRUE_WORDS}),? (?:but|and) R is ({_FALSE_WORDS}|{_TRUE_WORDS})$",
+        o,
+        re.I,
+    )
+    if m:
+        a, r = _truth_word(m.group(1)), _truth_word(m.group(2))
+        return None if a is None or r is None else ({"A": a, "R": r}, None)
+    return None
+
+
+_LABEL_STYLES: list[tuple[str, list[str], str]] = [
+    # (name, labels, regex template for one marker; {L} is the escaped label)
+    ("upper_dot", list("ABCDEF"), r"(?:(?<=\s)|^){L}\.\s"),
+    ("upper_paren", list("ABCDEF"), r"(?:(?<=\s)|^)\({L}\)\s?"),
+    ("lower_paren", list("abcdef"), r"(?:(?<=\s)|^)\({L}\)\s?"),
+    ("roman_paren", ["i", "ii", "iii", "iv", "v", "vi"], r"(?:(?<=\s)|^)\({L}\)\s?"),
+]
+
+
+def _split_labelled(stem: str) -> tuple[str, list[tuple[str, str]], list[str], str] | None:
+    """Find statements labelled in order (A. B. C. ... or (a) (b) ... or (i) (ii) ...).
+    Returns (lead, [(label, text)], all labels of that style, tail after the statements)
+    or None. Needs at least 3 statements."""
+    best = None
+    for _, labels, template in _LABEL_STYLES:
+        pos = 0
+        marks: list[tuple[str, int, int]] = []
+        for lab in labels:
+            m = re.compile(template.format(L=re.escape(lab))).search(stem, pos)
+            if not m:
+                break
+            marks.append((lab, m.start(), m.end()))
+            pos = m.end()
+        if len(marks) >= 3 and (best is None or len(marks) > len(best[1])):
+            best = (labels, marks)
+    if best is None:
+        return None
+    labels, marks = best
+    statements = []
+    tail = ""
+    for i, (lab, _, end) in enumerate(marks):
+        stop = marks[i + 1][1] if i + 1 < len(marks) else len(stem)
+        text = stem[end:stop]
+        if i + 1 == len(marks):
+            cut = _END_OF_STATEMENTS.search(text)
+            if cut:
+                tail = text[cut.start():].strip()
+            text = _cut_at_end(text)
+        statements.append((lab, text.strip().rstrip(";,").strip()))
+    if any(not t for _, t in statements):
+        return None
+    return stem[: marks[0][1]].strip(), statements, labels, tail
+
+
+def _parse_label_set(opt: str, labels: list[str], used: list[str]) -> set[str] | None:
+    o = opt.strip().rstrip(".")
+    low = o.lower()
+    if re.fullmatch(r"all (?:of )?(?:the above|these)(?: statements)?(?: are correct)?", low):
+        return set(used)
+    if re.fullmatch(r"none (?:of )?(?:the above|these)", low):
+        return set()
+    o = re.sub(r"\b(?:only|and|statements?)\b|[,&()]", " ", o, flags=re.I)
+    tokens = o.split()
+    if not tokens:
+        return None
+    case_sensitive = labels[0].isupper()
+    pool = set(used) if case_sensitive else {u.lower() for u in used}
+    out = set()
+    for t in tokens:
+        key = t if case_sensitive else t.lower()
+        if key not in pool:
+            return None
+        out.add(key)
+    return out
+
+
+_COUNT_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "zero": 0, "none": 0}
+
+
+def _parse_count(opt: str) -> int | None:
+    o = re.sub(r"\b(?:only|statements?|of them|are correct|correct)\b", " ", opt.strip().lower())
+    o = o.strip(" .")
+    if re.fullmatch(r"\d", o):
+        return int(o)
+    return _COUNT_WORDS.get(o)
+
+
+def parse_statement_question(
+    stem: str, options: dict[str, str] | None
+) -> StatementQuestion | None:
+    """Recognise a statement-type MCQ and how each option maps to statement truths.
+    Returns None unless EVERY option parses, so a half-understood question is never handled."""
+    if not options or not all((options.get(k) or "").strip() for k in LETTERS):
+        return None
+    stem = re.sub(r"\s+", " ", stem).strip()
+
+    m = re.search(
+        r"Statement\s*I\s*[:\-–]\s*(.+?)\s*Statement\s*II\s*[:\-–]\s*(.+)$", stem, re.I | re.S
+    )
+    if m:
+        truths = {k: _parse_two_statement_option(options[k]) for k in LETTERS}
+        if all(truths.values()):
+            return StatementQuestion(
+                kind="two_statements",
+                lead=stem[: m.start()].strip(),
+                statements=[("I", m.group(1).strip()), ("II", _cut_at_end(m.group(2)))],
+                option_truths=truths,  # type: ignore[arg-type]
+            )
+        return None
+
+    m = re.search(
+        r"Assertion\s*\(?A\)?\s*[:\-–]\s*(.+?)\s*Reason\s*\(?R\)?\s*[:\-–]\s*(.+)$", stem, re.I | re.S
+    )
+    if m:
+        parsed = {k: _parse_ar_option(options[k]) for k in LETTERS}
+        if all(parsed.values()):
+            return StatementQuestion(
+                kind="assertion_reason",
+                lead=stem[: m.start()].strip(),
+                statements=[("A", m.group(1).strip()), ("R", _cut_at_end(m.group(2)))],
+                option_truths={k: v[0] for k, v in parsed.items()},  # type: ignore[index]
+                option_explains={k: v[1] for k, v in parsed.items()},  # type: ignore[index]
+            )
+        return None
+
+    split = _split_labelled(stem)
+    if split:
+        lead, statements, labels, tail = split
+        used = [lab for lab, _ in statements]
+        if re.search(r"how many", stem, re.I):
+            counts = {k: _parse_count(options[k]) for k in LETTERS}
+            if all(v is not None for v in counts.values()):
+                return StatementQuestion(
+                    kind="count", lead=lead, statements=statements,
+                    option_counts=counts,  # type: ignore[arg-type]
+                )
+            return None
+        sets = {k: _parse_label_set(options[k], labels, used) for k in LETTERS}
+        if all(v is not None for v in sets.values()):
+            truths = {k: {lab: lab in s for lab in used} for k, s in sets.items()}  # type: ignore[operator]
+            # "Select the INCORRECT statements" inverts what a chosen label means.
+            if _asks_for_false(f"{lead} {tail}"):
+                truths = {k: {lab: not v for lab, v in t.items()} for k, t in truths.items()}
+            return StatementQuestion(
+                kind="labelled", lead=lead, statements=statements, option_truths=truths
+            )
+        return None
+
+    if _OPTION_STATEMENT_Q.search(stem) and all(len(options[k].split()) >= 3 for k in LETTERS):
+        return StatementQuestion(
+            kind="option_statements",
+            lead=stem,
+            statements=[(str(i), options[k].strip()) for i, k in enumerate(LETTERS, 1)],
+            polarity=not _asks_for_false(stem),
+        )
+    return None
+
+
+_OPTION_STATEMENT_Q = re.compile(
+    r"\bwhich (?:one )?of the following(?: statements?)?(?: \w+){0,3} (?:is|are) (?:not )?"
+    r"(?:correct|incorrect|true|false|wrong)\b"
+    r"|\b(?:correct|incorrect|true|false|wrong) statements?\b"
+    r"|\bstatements? (?:is|are) (?:not )?(?:correct|incorrect|true|false)\b",
+    re.I,
+)
+
+
+def _asks_for_false(instruction: str) -> bool:
+    """True if the question asks for the false/incorrect statement(s). Only the instruction is
+    examined (the lead and any text after the statements), and within it only an explicit
+    "incorrect/false statement" phrase or the last clause, so a "not" inside an ordinary
+    sentence does not flip the meaning."""
+    t = instruction.lower()
+    if re.search(r"\b(?:incorrect|false|wrong|not correct|not true)\s+statements?\b", t):
+        return True
+    clause = re.split(r"[.?:;,]", t.strip(" .?:;,"))[-1]
+    return bool(re.search(r"\b(?:incorrect|not correct|not true|wrong|false|except|not)\b", clause))
+
+
+# ---------------------------------------------------------------- resolving
+
+def choose_option(
+    sq: StatementQuestion, verdicts: dict[str, bool | None], explains: bool | None = None
+) -> str | None:
+    """The single option letter consistent with the verdicts, or None. A verdict of None (not
+    decided by a passage) for a statement the options depend on makes the answer None."""
+    if sq.kind == "option_statements":
+        if any(verdicts.get(lab) is None for lab, _ in sq.statements):
+            return None
+        hits = [
+            letter
+            for letter, (lab, _) in zip(LETTERS, sq.statements, strict=True)
+            if verdicts[lab] is sq.polarity
+        ]
+        return hits[0] if len(hits) == 1 else None
+
+    if sq.kind == "count":
+        if any(verdicts.get(lab) is None for lab, _ in sq.statements):
+            return None
+        n = sum(bool(verdicts[lab]) for lab, _ in sq.statements)
+        hits = [k for k, c in sq.option_counts.items() if c == n]
+        return hits[0] if len(hits) == 1 else None
+
+    hits = []
+    for letter, truth in sq.option_truths.items():
+        if any(verdicts.get(lab) is None for lab in truth):
+            continue
+        if any(verdicts[lab] is not v for lab, v in truth.items()):
+            continue
+        if sq.kind == "assertion_reason":
+            claimed = sq.option_explains.get(letter)
+            if claimed is not None and (explains is None or claimed is not explains):
+                continue
+        hits.append(letter)
+    # Undecided statements: refuse if the options disagree on them.
+    needed = {lab for t in sq.option_truths.values() for lab in t}
+    if any(verdicts.get(lab) is None for lab in needed):
+        return None
+    return hits[0] if len(hits) == 1 else None
+
+
+# ---------------------------------------------------------------- LLM judging
+
+class _Judgement(BaseModel):
+    label: str
+    verdict: Literal["true", "false", "not_covered"]
+    passage: int | None = None
+
+
+class _JudgePayload(BaseModel):
+    judgements: list[_Judgement]
+    reason_explains_assertion: Literal["yes", "no", "not_applicable"] = "not_applicable"
+
+
+def _judge_schema(sq: StatementQuestion) -> dict:
+    props: dict = {
+        "judgements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "enum": [lab for lab, _ in sq.statements]},
+                    "verdict": {"type": "string", "enum": ["true", "false", "not_covered"]},
+                    "passage": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                },
+                "required": ["label", "verdict", "passage"],
+            },
+        }
+    }
+    if sq.kind == "assertion_reason":
+        props["reason_explains_assertion"] = {
+            "type": "string",
+            "enum": ["yes", "no", "not_applicable"],
+        }
+    return {"type": "object", "properties": props, "required": list(props)}
+
+
+def _judge_prompt(sq: StatementQuestion) -> str:
+    extra = (
+        ' Also set "reason_explains_assertion" to "yes" only if both are true AND the passages '
+        "show that R is the reason for A; otherwise \"no\" (or \"not_applicable\" if either is false)."
+        if sq.kind == "assertion_reason"
+        else ""
+    )
+    return (
+        "You check statements for a NEET student against numbered NCERT passages.\n"
+        "For EACH statement, decide using ONLY the passages:\n"
+        '- "true" if a passage states or directly implies it;\n'
+        '- "false" if a passage contradicts it;\n'
+        '- "not_covered" if no passage decides it. Never use outside knowledge.\n'
+        'Give the deciding passage number in "passage" (null only for not_covered). '
+        "Judge every statement on its own; do not try to match an answer option." + extra
+        + '\nReply only with JSON: {"judgements": [{"label", "verdict", "passage"}, ...]'
+        + (', "reason_explains_assertion"' if sq.kind == "assertion_reason" else "")
+        + "}."
+    )
+
+
+def format_statements(sq: StatementQuestion) -> str:
+    lines = [sq.lead] if sq.lead and sq.kind != "option_statements" else []
+    if sq.kind == "option_statements":
+        lines = ["Statements:"]
+    lines += [f"[{lab}] {text}" for lab, text in sq.statements]
+    return "\n".join(lines)
+
+
+def judge_statements(
+    client: LLMClient,
+    sq: StatementQuestion,
+    passages: list[dict],
+    *,
+    temperature: float = 0.0,
+    seed: int | None = None,
+) -> tuple[dict[str, bool | None], dict[str, int | None], bool | None, str]:
+    """One schema-constrained call (plus one retry on bad JSON). A true/false verdict without a
+    valid passage number is downgraded to not decided."""
+    messages = [
+        {"role": "system", "content": _judge_prompt(sq)},
+        {
+            "role": "user",
+            "content": f"NCERT Passages:\n{format_passages(passages)}\n\n{format_statements(sq)}",
+        },
+    ]
+    schema = _judge_schema(sq)
+    extra = {"seed": seed} if seed is not None else {}
+    raw = ""
+    payload = None
+    for attempt in range(2):
+        msgs = messages if attempt == 0 else messages + [
+            {"role": "assistant", "content": raw},
+            {"role": "user", "content": "That was not valid JSON for the schema. Reply only with the JSON object."},
+        ]
+        raw = client.chat(msgs, json_mode=True, temperature=temperature, json_schema=schema, **extra)
+        try:
+            payload = _JudgePayload.model_validate(_extract_json_object(raw))
+            break
+        except (json.JSONDecodeError, ValidationError, ValueError):
+            payload = None
+    verdicts: dict[str, bool | None] = {lab: None for lab, _ in sq.statements}
+    cites: dict[str, int | None] = {lab: None for lab, _ in sq.statements}
+    explains: bool | None = None
+    if payload is None:
+        return verdicts, cites, explains, raw
+    for j in payload.judgements:
+        if j.label not in verdicts or j.verdict == "not_covered":
+            continue
+        if not isinstance(j.passage, int) or not 1 <= j.passage <= len(passages):
+            continue
+        verdicts[j.label] = j.verdict == "true"
+        cites[j.label] = j.passage
+    if sq.kind == "assertion_reason":
+        explains = {"yes": True, "no": False}.get(payload.reason_explains_assertion)
+    return verdicts, cites, explains, raw
+
+
+def answer_statements(
+    client: LLMClient,
+    sq: StatementQuestion,
+    passages: list[dict],
+    *,
+    track: Literal["A", "C"] = "C",
+    search_query: str = "",
+    temperature: float = 0.0,
+    seed: int | None = None,
+) -> AnswerResult:
+    verdicts, cites, explains, raw = judge_statements(
+        client, sq, passages, temperature=temperature, seed=seed
+    )
+    letter = choose_option(sq, verdicts, explains)
+    word = {True: "correct", False: "incorrect", None: "not decided by NCERT"}
+    lines = [
+        f"{'Statement ' if sq.kind != 'option_statements' else 'Option '}{lab}: {word[verdicts[lab]]}"
+        + (f" [{cites[lab]}]" if cites[lab] else "")
+        for lab, _ in sq.statements
+    ]
+    if sq.kind == "assertion_reason" and verdicts.get("A") and verdicts.get("R"):
+        lines.append(
+            "R explains A: "
+            + {True: "yes", False: "no", None: "not decided"}[explains]
+        )
+    citations = _resolve_citations(sorted({c for c in cites.values() if c}), passages)
+    common = dict(
+        retrieved_passages=passages,
+        search_query=search_query,
+        model=client.model,
+        reasoning="\n".join(lines),
+        track=track,
+    )
+    if letter is None:
+        undecided = any(
+            v is None for lab, v in verdicts.items()
+        )
+        return AnswerResult(
+            covered=False,
+            answer=(STATEMENT_NOT_DECIDED_MSG if undecided else NO_UNIQUE_OPTION_MSG)
+            + "\n" + "\n".join(lines),
+            selected_option=None,
+            citations=[],
+            valid_json=bool(raw),
+            warning="statement_check_undecided" if undecided else "statement_check_no_unique_option",
+            **common,
+        )
+    if not citations:
+        return AnswerResult(
+            covered=False, answer=NOT_COVERED_MSG, valid_json=True,
+            warning="statement_check_no_citation", **common,
+        )
+    return AnswerResult(
+        covered=True,
+        answer="\n".join(lines),
+        selected_option=letter,  # type: ignore[arg-type]
+        citations=citations,
+        valid_json=True,
+        **common,
+    )

@@ -117,6 +117,14 @@ class AnswerResult(BaseModel):
     valid_json: bool = True
     warning: str | None = None
     reasoning: str = ""  # the model's statement/option check (MCQs only); for debugging, not shown
+    track: Literal["A", "B", "C"] = "A"
+    # How far the answer can be trusted (shown to the student):
+    #   ai_assisted            LLM answer grounded in cited NCERT passages (default)
+    #   table_verified         answered in code from a reviewer-verified Track C table row
+    #   table_unreviewed       answered in code from a Track C row not yet reviewed
+    #   ai_unverified          LLM answer to a "product of this compound" question (out of MVP
+    #                          scope for verification; shown with an explicit warning)
+    label: str = "ai_assisted"
 
     def unique_citations(self) -> list[Citation]:
         """Deduplicate citations that point to the same chapter, section, and page for display."""
@@ -254,6 +262,13 @@ def _build_system_prompt(mode: Mode, is_mcq: bool, reasoning: bool = True) -> st
     )
 
 
+def merge_passages(first: list[dict], rest: list[dict]) -> list[dict]:
+    """`first` then `rest`, dropping a retrieved chunk that repeats one already listed (same
+    chunk id) so the model never sees the same text under two passage numbers."""
+    seen = {p.get("chunk_id") for p in first if p.get("chunk_id") is not None}
+    return list(first) + [p for p in rest if p.get("chunk_id") is None or p["chunk_id"] not in seen]
+
+
 def _normalize_option(raw: str | int | None) -> OptionLetter | None:
     """Map the model's option NUMBER ("2", "(2)", 2, "option 2") to its letter ("B").
     A letter is rejected: letters in the stem label statements, so "C" would be ambiguous."""
@@ -359,10 +374,13 @@ def answer_question(
     reasoning: bool = False,
     temperature: float = 0.1,
     seed: int | None = None,
+    extra_passages: list[dict] | None = None,
 ) -> AnswerResult:
     """Answer a NEET question strictly from top-k retrieved NCERT passages with citations.
     `options` is {"A": .., "D": ..}; if omitted, inline "(A) .. (D) .." options are parsed out.
-    `reasoning=True` adds a per-statement check before the choice (off by default; for A/B tests)."""
+    `reasoning=True` adds a per-statement check before the choice (off by default; for A/B tests).
+    `extra_passages` (Track C) are shown first, before the retrieved passages; each needs the
+    same citation fields as a retrieved chunk (subject, class_level, chapter_code, ...)."""
     client = llm or OllamaClient()
     if not _has_options(options):
         question, options = split_inline_options(question)
@@ -385,6 +403,8 @@ def answer_question(
     # Never hard-filter by subject. With a subject, over-fetch unfiltered and softly re-rank.
     pool_k = k * POOL_MULTIPLIER if subject else k
     passages = boost_subject(search_fn(conn, search_query, subject=None, k=pool_k), subject, k)
+    if extra_passages:
+        passages = merge_passages(extra_passages, passages)
 
     if not passages:
         return AnswerResult(
