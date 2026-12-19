@@ -1,0 +1,9 @@
+target-version = "py311"
+line-length = 100
+
+[lint]
+select = ['E4','E7','E9','F','I','B']
+
+[lint.per-file-ignores]
+# I is electric current in the formula definitions.
+"app/tracks/track_b/registry.py" = ["E741"]

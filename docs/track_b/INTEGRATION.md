@@ -1,8 +1,6 @@
-# Handoff to NEET_PREP
+# Track B integration
 
-Send the standalone folder with its lockfile, tests, scripts and docs. Exclude virtual environments, bytecode and tool caches. Recreate with `uv sync --locked`. The parent and standalone package are both named app. Run from the standalone root during development.
-
-For integration on a separate branch, copy base.py, registry.py, alternatives.py and computation.py into a new app/tracks/track_b package with an empty __init__.py. Their imports are relative. Update script and test imports to use that package. Preserve the parent's initializers, numerical.py guard, recall.py, lockfile and existing tests. The parent already declares SymPy, Pint and Pydantic. Reconcile versions against this pyproject, add pytest, Hypothesis and Ruff to the team's dev group and resolve the parent lock in that branch. Run both test suites and replay the evaluation.
+The engine lives in `app/tracks/track_b`. Run scripts and tests from the repository root using the shared lockfile.
 
 ## Router boundary
 

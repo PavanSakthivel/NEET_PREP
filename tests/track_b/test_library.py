@@ -5,7 +5,7 @@ import sympy as s
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.tracks import computation as e
+from app.tracks.track_b import computation as e
 
 
 @pytest.mark.parametrize("key", e.list_templates())

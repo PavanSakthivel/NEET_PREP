@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.tracks import computation as engine  # noqa: E402
+from app.tracks.track_b import computation as engine  # noqa: E402
 
 conditions = {
     "velocity_displacement": "Nonnegative radicand. No stationary start with nonpositive acceleration.",
@@ -36,6 +36,6 @@ for key in engine.list_templates():
         domain = ", ".join(map(str, v.choices)) if v.choices else f"{v.low} to {v.high}"
         lines.append(f"- {name} ({v.unit}) — {domain}")
     lines += ["", conditions.get(key.split("_", 1)[1], ""), ""]
-Path(__file__).resolve().parents[1].joinpath("docs/FORMULA_CATALOG.md").write_text(
+Path(__file__).resolve().parents[1].joinpath("docs/track_b/FORMULA_CATALOG.md").write_text(
     "\n".join(lines), encoding="utf-8"
 )
