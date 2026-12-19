@@ -1,6 +1,6 @@
-﻿# NEET Track B
+# NEET Track B
 
-A standalone, CPU-only generator and structured solver for 15 Physics and 10 Physical Chemistry question types. All arithmetic runs locally. A seed replays a question on the locked environment. No model, retrieval, network service, GPU, database or container participates in solving.
+A standalone, CPU-only generator and structured solver for 15 Physics and 10 Physical Chemistry question types. All arithmetic runs locally. A seed replays a question on the same code revision and locked environment. No model, retrieval, network service, GPU, database or container participates in solving.
 
 ## Windows quick start
 
@@ -29,9 +29,9 @@ from app.tracks import computation as b
 q = b.generate_question("physics_kinetic_energy", seed=42)
 assert b.validate_question(q)
 print(q.student())
-result = b.solve_template("physics_kinetic_energy", {
-    "mass": {"value": 5000, "unit": "g"}, "velocity": 4
-})
+result = b.solve_template(
+    "physics_kinetic_energy", {"mass": {"value": 5000, "unit": "g"}, "velocity": 4}
+)
 print(result.answer, result.formula_latex)
 batch = b.generate_questions("chemistry", 5, seed=9)
 print(b.get_template("chemistry_ph").inputs)
@@ -48,12 +48,13 @@ uv run ruff format --check .
 uv run python scripts/evaluate_templates.py --samples 1000
 ```
 
-The last command replaces [the evaluation report](docs/TEST_REPORT.md). Preserve the supplied report before a smaller trial. See [architecture](docs/ARCHITECTURE.md), [authoring](docs/TEMPLATE_GUIDE.md) and [integration](docs/INTEGRATION.md).
+The evaluation separates seeded samples from unique given tuples and question stems. It records label frequencies, candidate collisions, retries and endpoint hits. A separate reachability audit probes every declared choice and integer against other fields? endpoints or choices. The last command replaces [the evaluation report](docs/TEST_REPORT.md). Preserve the supplied report before a smaller trial. See [architecture](docs/ARCHITECTURE.md), [authoring](docs/TEMPLATE_GUIDE.md) and [integration](docs/INTEGRATION.md).
 
 ## Layout
 
 - `app/tracks/base.py` contains Pydantic v2 records, Pint conversions and template types.
 - `app/tracks/registry.py` groups trusted SymPy formulas, checks and misconception strategies.
+- `app/tracks/alternatives.py` supplies additional misconceptions when primary options coincide.
 - `app/tracks/computation.py` handles generation, structured solving, formatting and validation.
 - `scripts/` holds the CLI, catalog builder and audit. `tests/` holds fast pytest and Hypothesis tests.
 - `pyproject.toml` and `uv.lock` specify runtime and development dependencies including Ruff.

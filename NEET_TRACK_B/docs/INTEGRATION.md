@@ -1,12 +1,12 @@
-﻿# Handoff to NEET_PREP
+# Handoff to NEET_PREP
 
 Send the standalone folder with its lockfile, tests, scripts and docs. Exclude virtual environments, bytecode and tool caches. Recreate with `uv sync --locked`. The parent and standalone package are both named app. Run from the standalone root during development.
 
-For integration on a separate branch, copy only base.py, registry.py and computation.py into a new app/tracks/track_b package with an empty __init__.py. Their imports are relative. Update script and test imports to use that package. Preserve the parent's initializers, numerical.py guard, recall.py, lockfile and existing tests. The parent already declares SymPy, Pint and Pydantic. Reconcile versions against this pyproject, add pytest, Hypothesis and Ruff to the team's dev group and resolve the parent lock in that branch. Run both test suites and replay the evaluation.
+For integration on a separate branch, copy base.py, registry.py, alternatives.py and computation.py into a new app/tracks/track_b package with an empty __init__.py. Their imports are relative. Update script and test imports to use that package. Preserve the parent's initializers, numerical.py guard, recall.py, lockfile and existing tests. The parent already declares SymPy, Pint and Pydantic. Reconcile versions against this pyproject, add pytest, Hypothesis and Ruff to the team's dev group and resolve the parent lock in that branch. Run both test suites and replay the evaluation.
 
 ## Router boundary
 
-Use list_templates and supports_template for discovery. Accept a template ID and typed givens from an explicit practice flow. solve_supported returns a dictionary with status solved and result or status unsupported and reason. Treat unsupported as terminal for numerical requests. Never send them to an LLM for a guess. Leave free-text requests on the existing guarded path. Later matching needs a unique target quantity, complete units, signed conventions and validated assumptions. Reject ambiguous matches and check supplied options for exactly one equivalent value before assigning a letter.
+Use list_templates and supports_template for discovery. Accept a template ID and typed givens from an explicit practice flow. solve_template returns a NumericalResult with track="B". solve_supported returns status solved with track="B" both on the envelope and in result, or status unsupported with a reason. Generated questions and their student views carry the same track field. Treat unsupported as terminal for numerical requests. Never send them to an LLM for a guess. Leave free-text requests on the existing guarded path. Later matching needs a unique target quantity, complete units, signed conventions and validated assumptions. Reject ambiguous matches and check supplied options for exactly one equivalent value before assigning a letter.
 
 ## Shared result adapter
 
@@ -20,6 +20,23 @@ def feedback(q, AnswerResult, computation):
         covered=True,
         answer="\n".join(q.steps),
         selected_option=q.selected_option,
+        citations=[],
+        model="track-b",
+    )
+```
+
+For structured solves use the same result class after submission. The current parent schema has no track field. Keep the route identity in the envelope until the shared schema includes it.
+
+```python
+def structured_feedback(payload, AnswerResult):
+    if payload.get("status") != "solved" or payload.get("track") != "B":
+        return AnswerResult(covered=False, answer="Unsupported numerical item")
+    result = payload["result"]
+    if result["track"] != "B":
+        raise ValueError("Inconsistent route")
+    return AnswerResult(
+        covered=True,
+        answer="\n".join(result["steps"]),
         citations=[],
         model="track-b",
     )

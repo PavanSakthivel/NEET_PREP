@@ -1,10 +1,12 @@
 import re
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from functools import lru_cache
 from random import Random
 
 import sympy as s
 
+from .alternatives import alternatives
 from .base import (
     Distractor,
     FormulaReference,
@@ -74,10 +76,20 @@ def latex(key: str) -> str:
 def solve_template(template_id: str, givens: dict) -> NumericalResult:
     t = get_template(template_id)
     args = values(t, givens)
+    x = checked_value(t, args)
+    return describe(t, args, x, display(x, t.unit))
+
+
+def checked_value(t: NumericalTemplate, args: tuple) -> s.Expr:
     x = t.calculate(*args)
-    answer = display(x, t.unit)
     if not t.verify(x, *args):
         raise ArithmeticError("Independent check failed")
+    return x
+
+
+def describe(t: NumericalTemplate, args: tuple, x: s.Expr, answer: str) -> NumericalResult:
+    """Render canonical feedback from an already checked number."""
+    template_id = t.template_id
     names = dict(zip(t.inputs, args, strict=True))
     substitution = re.sub(
         r"\b[A-Za-z]\w*\b",
@@ -99,11 +111,51 @@ def solve_template(template_id: str, givens: dict) -> NumericalResult:
     )
 
 
-def distractors(t: NumericalTemplate, args: tuple) -> list[Distractor]:
-    return [
-        Distractor(value=display(fn(*args), t.unit), unit=t.unit, tag=tag, explanation=msg)
-        for tag, (msg, fn) in t.mistakes.items()
-    ]
+@dataclass
+class GenerationStats:
+    retries: int = 0
+    collisions: int = 0
+    invalid_inputs: int = 0
+    invalid_candidates: int = 0
+    exhausted_pools: int = 0
+
+
+def candidates(t, args, x):
+    for tag, (msg, fn) in t.mistakes.items():
+        try:
+            yield tag, msg, fn(*args)
+        except ZeroDivisionError:
+            yield tag, msg, s.nan
+    yield from alternatives(t.template_id, args)
+    if x:
+        yield "decimal_left", "Shifted the final decimal one place left", x / 10
+        yield "decimal_right", "Shifted the final decimal one place right", 10 * x
+        yield "double_count", "Counted the result twice", 2 * x
+
+
+def distractors(
+    t: NumericalTemplate, args: tuple, x: s.Expr | None = None, stats: GenerationStats | None = None
+) -> list[Distractor]:
+    if x is None:
+        x = checked_value(t, args)
+    if stats is None:
+        stats = GenerationStats()
+    seen = {display(x, t.unit)}
+    wrong = []
+    for tag, msg, value in candidates(t, args, x):
+        try:
+            label = display(value, t.unit)
+        except ValueError:
+            stats.invalid_candidates += 1
+            continue
+        if label in seen:
+            stats.collisions += 1
+            continue
+        seen.add(label)
+        wrong.append(Distractor(value=label, unit=t.unit, tag=tag, explanation=msg))
+        if len(wrong) == 3:
+            break
+    return wrong
 
 
 def stem(t, givens):
@@ -119,10 +171,15 @@ def stem(t, givens):
     )
 
 
-def generate_question(template_id: str, seed: int | None = None) -> GeneratedQuestion:
+def generate_question(
+    template_id: str, seed: int | None = None, *, stats: GenerationStats | None = None
+) -> GeneratedQuestion:
     t = get_template(template_id)
     rng = Random(seed)
-    for _ in range(RETRIES):
+    stats = stats if stats is not None else GenerationStats()
+    for attempt in range(RETRIES):
+        if attempt:
+            stats.retries += 1
         givens = {
             k: GivenValue(
                 value=rng.choice(v.choices) if v.choices else rng.randint(v.low, v.high),
@@ -132,29 +189,44 @@ def generate_question(template_id: str, seed: int | None = None) -> GeneratedQue
         }
         try:
             args = values(t, givens)
-            result = solve_template(template_id, givens)
-            wrong = distractors(t, args)
-        except (ZeroDivisionError, ValueError):
+        except ValueError:
+            stats.invalid_inputs += 1
             continue
-        if len({result.answer, *(d.value for d in wrong)}) != 4:
-            continue
-        labels = list("ABCD")
-        rng.shuffle(labels)
-        key = labels.pop()
-        mistakes = dict(zip(labels, wrong, strict=True))
-        options = {k: result.answer if k == key else mistakes[k].value for k in "ABCD"}
-        return GeneratedQuestion(
-            **dict(result),
-            subject=t.subject,
-            chapter=t.chapter,
-            difficulty=t.difficulty,
-            question=stem(t, givens),
-            givens=givens,
-            options=options,
-            selected_option=key,
-            distractors=mistakes,
-        )
+        question = assemble(t, givens, args, rng, stats)
+        if question is not None:
+            return question
     raise RuntimeError(f"Exhausted {RETRIES} attempts for {template_id}, seed {seed}")
+
+
+def assemble(
+    t: NumericalTemplate,
+    givens: dict[str, GivenValue],
+    args: tuple,
+    rng: Random,
+    stats: GenerationStats,
+) -> GeneratedQuestion | None:
+    x = checked_value(t, args)
+    result = describe(t, args, x, display(x, t.unit))
+    wrong = distractors(t, args, x, stats)
+    if len(wrong) != 3:
+        stats.exhausted_pools += 1
+        return None
+    labels = list("ABCD")
+    rng.shuffle(labels)
+    key = labels.pop()
+    mistakes = dict(zip(labels, wrong, strict=True))
+    options = {k: result.answer if k == key else mistakes[k].value for k in "ABCD"}
+    return GeneratedQuestion(
+        **dict(result),
+        subject=t.subject,
+        chapter=t.chapter,
+        difficulty=t.difficulty,
+        question=stem(t, givens),
+        givens=givens,
+        options=options,
+        selected_option=key,
+        distractors=mistakes,
+    )
 
 
 def validate_question(question: GeneratedQuestion) -> bool:
@@ -172,9 +244,16 @@ def validate_question(question: GeneratedQuestion) -> bool:
             expected = s.Rational(q.exact)
         if t.template_id == "chemistry_ph" and expected not in (2, 3, 4, 5):
             return False
-        wrong = {d.tag: d for d in distractors(t, args)}
+        if not t.verify(expected, *args):
+            return False
+        canonical = describe(t, args, expected, display(expected, t.unit))
+        wrong = {d.tag: d for d in distractors(t, args, expected, GenerationStats())}
         return bool(
-            t.verify(expected, *args)
+            q.track == canonical.track
+            and q.steps == canonical.steps
+            and q.formula_latex == canonical.formula_latex
+            and q.ncert_reference == canonical.ncert_reference
+            and len(wrong) == 3
             and q.exact == str(expected)
             and q.unit == t.unit
             and q.subject == t.subject
@@ -214,4 +293,4 @@ def solve_supported(template_id: str, givens: dict) -> dict:
         result = solve_template(template_id, givens)
     except ValueError as exc:
         return {"status": "unsupported", "reason": str(exc)}
-    return {"status": "solved", "result": result.model_dump(by_alias=True)}
+    return {"status": "solved", "track": "B", "result": result.model_dump(by_alias=True)}

@@ -1,10 +1,41 @@
 import argparse
 import sys
+from collections import Counter
+from itertools import product
 from pathlib import Path
+from random import Random
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.tracks import computation as engine  # noqa: E402
+
+
+def probe_margins(spec):
+    """Find one valid MCQ per value, varying other fields over choices and endpoints."""
+    domains = {name: v.choices or (v.high, v.low) for name, v in spec.inputs.items()}
+    rng = Random(0)
+    for name, v in spec.inputs.items():
+        targets = v.choices or range(v.low, v.high + 1)
+        infeasible = []
+        blocked = []
+        for target in targets:
+            axes = [(target,) if name == k else domain for k, domain in domains.items()]
+            feasible = False
+            for raw in product(*axes):
+                givens = {
+                    k: engine.GivenValue(value=x, unit=var.unit)
+                    for (k, var), x in zip(spec.inputs.items(), raw, strict=True)
+                }
+                args = tuple(var.read(givens[k]) for k, var in spec.inputs.items())
+                if not spec.condition(*args):
+                    continue
+                feasible = True
+                q = engine.assemble(spec, givens, args, rng, engine.GenerationStats())
+                if q is not None and engine.validate_question(q):
+                    break
+            else:
+                (blocked if feasible else infeasible).append(target)
+        yield name, len(targets), infeasible, blocked
 
 
 def evaluate(samples: int) -> bool:
@@ -13,10 +44,61 @@ def evaluate(samples: int) -> bool:
         "",
         f"Seeds 0 through {samples - 1} for each template. Time includes retries and excludes validation. Incorrect counts include any failed independent validation. Generation failures are separate. Rates use generated questions.",
         "",
-        "| Template | Generated | Correct | Incorrect | Wrong % | Duplicates | Unit failures | Generation failures | Mean ms per attempt |",
+        "| Template | Generated | Correct | Incorrect | Wrong % | Duplicates | Unit failures | Generation failures | Mean ms per seed |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     failures = []
+    probes = [
+        "## Separate reachability audit",
+        "",
+        "Each marginal value (every integer or listed choice) is tested with other inputs drawn from endpoints and discrete choices until a validated MCQ is found. These probes are excluded from seeded totals. No valid context means no such combination met the physical constraints. Blocked means an allowed context existed but no validated question was found.",
+        "",
+        "| Template | Field | Reached / declared | No valid context | Blocked |",
+        "|---|---|---:|---|---|",
+    ]
+    diversity = [
+        "## Sampling and distractors",
+        "",
+        "Inputs are ordered given-value tuples within each template. Repeats count additional samples of the same tuple regardless of choice order. Different inputs can have the same answer. Stems count distinct question text. Overall totals sum per-template counts.",
+        "",
+        "| Template | Unique inputs | Repeats | Unique stems | A | B | C | D | Retries | Invalid draws | Collisions | Invalid candidates | Exhausted pools |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    coverage = [
+        "## Input coverage in seeded samples",
+        "",
+        "Choice counts show actual occurrences. Bounds show hits at each inclusive endpoint. Distinct values count sampled marginal values, not joint coverage. Integer ranges include values excluded by physical constraints, such as zero focal length.",
+        "",
+        "| Template | Input | Kind | Distinct | Value (hits) | Missing choices or bounds |",
+        "|---|---|---|---:|---|---|",
+    ]
+    combined = Counter()
+
+    def diversity_row(key, counts):
+        diversity.append(
+            "| "
+            + key
+            + " | "
+            + " | ".join(
+                str(counts[k])
+                for k in (
+                    "inputs",
+                    "repeats",
+                    "stems",
+                    "A",
+                    "B",
+                    "C",
+                    "D",
+                    "retries",
+                    "invalid_inputs",
+                    "collisions",
+                    "invalid_candidates",
+                    "exhausted_pools",
+                )
+            )
+            + " |"
+        )
+
     totals = [0] * 7
 
     def row(name, generated, correct, incorrect, dupes, units, failed, elapsed):
@@ -27,12 +109,24 @@ def evaluate(samples: int) -> bool:
 
     for key in engine.list_templates():
         spec = engine.get_template(key)
+        for field, size, excluded, blocked in probe_margins(spec):
+            reached = size - len(excluded) - len(blocked)
+            probes.append(
+                f"| {key} | {field} | {reached}/{size} | {excluded or 'None'} | {blocked or 'None'} |"
+            )
+            if blocked:
+                failures.append(f"- Probe {key} {field} blocked values {blocked}")
         correct = duplicates = units = failed = 0
+        stats = engine.GenerationStats()
+        combinations = set()
+        stems = set()
+        labels = Counter()
+        seen = {name: Counter() for name in spec.inputs}
         elapsed = 0
         for seed in range(samples):
             start = perf_counter()
             try:
-                q = engine.generate_question(key, seed)
+                q = engine.generate_question(key, seed, stats=stats)
             except Exception as e:
                 failed += 1
                 failures.append(f"- {key} seed {seed} generation {e!r}")
@@ -40,6 +134,11 @@ def evaluate(samples: int) -> bool:
             finally:
                 elapsed += perf_counter() - start
             try:
+                combinations.add(tuple(q.givens[name].value for name in spec.inputs))
+                stems.add(q.question)
+                labels[q.selected_option] += 1
+                for name, g in q.givens.items():
+                    seen[name][g.value] += 1
                 duplicate = len(set(q.options.values())) != 4
                 duplicates += duplicate
                 bad_unit = (
@@ -57,13 +156,36 @@ def evaluate(samples: int) -> bool:
             except Exception as e:
                 failures.append(f"- {key} seed {seed} validation {e!r}")
         generated = samples - failed
+        counts = Counter(vars(stats))
+        counts.update(labels)
+        counts.update(
+            inputs=len(combinations), repeats=generated - len(combinations), stems=len(stems)
+        )
+        combined.update(counts)
+        diversity_row(key, counts)
+        for name, v in spec.inputs.items():
+            domain = v.choices or (v.low, v.high)
+            kind = "Choices" if v.choices else "Bounds"
+            hits = seen[name]
+            details = ", ".join(f"{x} ({hits[x]})" for x in domain)
+            missing = ", ".join(str(x) for x in domain if not hits[x]) or "None"
+            coverage.append(f"| {key} | {name} | {kind} | {len(hits)} | {details} | {missing} |")
         metrics = [generated, correct, generated - correct, duplicates, units, failed, elapsed]
         row(key, *metrics)
         print(lines[-1], flush=True)
         totals = [a + b for a, b in zip(totals, metrics, strict=True)]
     row("Overall", *totals)
     print(lines[-1])
+    diversity_row("Overall", combined)
     lines += [
+        "",
+        *diversity,
+        "",
+        "Retries are extra draws after the first. Invalid draws violate input constraints. Collisions count individual candidates matching a previously displayed value after rounding, including the answer. Invalid candidates are undefined, complex or nonfinite. Only an exhausted pool needs a new draw for distractor reasons.",
+        "",
+        *coverage,
+        "",
+        *probes,
         "",
         "## Failing seeds",
         "",
@@ -71,7 +193,7 @@ def evaluate(samples: int) -> bool:
         "",
         "## Scope",
         "",
-        "The suite checks inverse identities or separate reference calculations and displayed options. Samples may repeat inputs. No coverage measurement or textbook verification. Review references and question wording with a teacher before publication.",
+        "The suite checks inverse identities or separate reference calculations and displayed options. Samples may repeat inputs. No source line coverage measurement or textbook verification. Review references and question wording with a teacher before publication.",
     ]
     Path(__file__).resolve().parents[1].joinpath("docs/TEST_REPORT.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"

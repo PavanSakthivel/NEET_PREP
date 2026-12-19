@@ -32,6 +32,7 @@ class FormulaReference(Model):
 
 
 class NumericalResult(Model):
+    track: Literal["B"] = "B"
     template_id: str
     exact: str
     answer: str
@@ -50,7 +51,6 @@ class Distractor(Model):
 
 
 class GeneratedQuestion(NumericalResult):
-    track: Literal["B"] = "B"
     subject: str
     chapter: str
     difficulty: str
