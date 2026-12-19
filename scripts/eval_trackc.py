@@ -5,6 +5,11 @@ For every question both paths run on the same retrieval stack and LLM settings:
   A-only  : app.tracks.recall.answer_question (what the app did before Track C)
   routed  : app.answer.answer (router -> Track C table lookup / statement handler / cited answer)
 
+Each progress line shows the answer key and, separately, what each path chose:
+    [  4/21] key=C  TrackA: WRONG (A)  Routed: RIGHT (C)  [C/cited_llm]  pyq...q104
+RIGHT = correct option, WRONG = a different option, ABSTAIN = refused to answer,
+FAILED = the model's reply could not be used.
+
 Scores per stratum: accuracy over all questions, accuracy over answered ones, wrong answers
 (the number that matters for trust) and abstentions; plus how each routed answer was produced
 (table lookup, statement check, cited LLM answer) and its trust label.
@@ -74,6 +79,15 @@ def how_answered(result) -> str:
     ):
         return "statement_check"
     return "cited_llm"
+
+
+TAGS = {"correct": "RIGHT", "wrong": "WRONG", "abstained": "ABSTAIN", "error": "FAILED"}
+
+
+def show(outcome: str, got: str | None) -> str:
+    """'RIGHT (A)', 'WRONG (B)', 'ABSTAIN', 'FAILED': each path's own answer, never shared."""
+    tag = TAGS[outcome]
+    return f"{tag} ({got})".ljust(11) if got else tag.ljust(11)
 
 
 def summary(label: str, recs: list[dict], key: str) -> str:
@@ -173,10 +187,11 @@ def main() -> None:
                 records.append(rec)
                 out.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 out.flush()
-                tag = {"correct": "OK ", "wrong": "ERR", "abstained": "ABS", "error": "BAD"}
                 print(
-                    f"[{i:>3}/{len(rows)}] A:{tag[rec['a_only']]} routed:{tag[rec['routed']]} "
-                    f"({rec['track']}/{rec['how']}) exp={expected} got={rec['routed_got'] or '-'}  {r['id']}"
+                    f"[{i:>3}/{len(rows)}] key={expected}  "
+                    f"TrackA: {show(rec['a_only'], rec['a_only_got'])}  "
+                    f"Routed: {show(rec['routed'], rec['routed_got'])} "
+                    f"[{rec['track']}/{rec['how']}]  {r['id']}"
                 )
     except (EmbeddingError, LLMError) as exc:
         sys.exit(f"\nAborted: {exc}")
@@ -207,7 +222,10 @@ def main() -> None:
         print("\nWrong or abstained (routed):")
         for r in records:
             if r["routed"] in {"wrong", "abstained"}:
-                print(f"--- {r['id']} exp={r['expected']} got={r['routed_got']} {r['how']} {r['label']}")
+                print(
+                    f"--- {r['id']} key={r['expected']} routed chose {r['routed_got'] or '-'} "
+                    f"(Track A chose {r['a_only_got'] or '-'}) [{r['how']}, {r['label']}]"
+                )
                 print("   ", (r["routed_reasoning"] or r["routed_answer"])[:400].replace("\n", "\n    "))
     print(f"\nPer-question records: {LAST_RUN}")
 
