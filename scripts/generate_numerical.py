@@ -14,24 +14,41 @@ def main():
     mode.add_argument("--subject", choices=["physics", "chemistry"])
     mode.add_argument("--template")
     parser.add_argument("--count", type=int, default=1)
+    parser.add_argument(
+        "--mode",
+        choices=["standard", "conceptual", "easy", "medium", "hard"],
+        default="standard",
+    )
+    seen = set()
     parser.add_argument("--seed", type=int)
     parser.add_argument("--difficulty", choices=["easy", "medium", "hard"])
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--show-solution", action="store_true")
     a = parser.parse_args()
     if a.list:
-        print(json.dumps(engine.list_templates()) if a.json else "\n".join(engine.list_templates()))
+        print(
+            json.dumps(engine.list_templates(include_variants=True))
+            if a.json
+            else "\n".join(engine.list_templates(include_variants=True))
+        )
         return
     if a.count < 1 or (a.template and a.difficulty):
         parser.error("Use positive counts and filter difficulty only with subject")
     try:
         questions = (
             [
-                engine.generate_question(a.template, None if a.seed is None else a.seed + i)
+                engine.generate_question(
+                    a.template,
+                    None if a.seed is None else a.seed + i,
+                    mode=a.mode,
+                    seen=seen,
+                )
                 for i in range(a.count)
             ]
             if a.template
-            else engine.generate_questions(a.subject, a.count, a.difficulty, a.seed)
+            else engine.generate_questions(
+                a.subject, a.count, a.difficulty, a.seed, mode=a.mode
+            )
         )
     except (ValueError, RuntimeError) as e:
         parser.error(str(e))

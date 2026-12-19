@@ -1,6 +1,6 @@
 # Formula catalog
 
-All entries have unverified NCERT references. Section and page are unknown. Ranges include both endpoints. Lists give the allowed values. Braces mark input fields. All signed distances follow the Cartesian convention. Each entry describes solver inputs. Generation also rejects option collisions.
+All entries have unverified NCERT references. Section and page are unknown. Ranges include both endpoints. Lists give the allowed values. Braces mark input fields. All signed distances follow the Cartesian convention. Ranges describe sampling only. See ARCHITECTURE.md for solver domains. Generation also rejects option collisions.
 
 ## physics_kinetic_energy
 
@@ -222,7 +222,7 @@ How many molecules are in {n} of a molecular gas? Use Avogadro constant 6.022 ×
 
 **N = n × 6.022 × 10^23** in molecules
 
-- n (mol) — 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2
+- n (mol) — 0.01 to 10
 
 
 
@@ -234,8 +234,8 @@ A solution contains {n} of solute. The final solution volume is {amount}. Find t
 
 **M = n / amount** in mol/L
 
-- n (mol) — 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2
-- amount (L) — 0.1, 0.2, 0.25, 0.5, 1, 2
+- n (mol) — 0.01 to 1
+- amount (L) — 0.1 to 2
 
 
 
@@ -247,8 +247,8 @@ A solution contains {n} of solute. The solvent mass is {amount}. Find the molali
 
 **m = n / amount** in mol/kg
 
-- n (mol) — 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2
-- amount (kg) — 0.1, 0.2, 0.25, 0.5, 1, 2
+- n (mol) — 0.01 to 1
+- amount (kg) — 0.1 to 2
 
 
 
@@ -313,8 +313,8 @@ Standard reduction potentials are {cathode} at the cathode and {anode} at the an
 
 **E = cathode - anode** in V
 
-- cathode (V) — 0.34, 0.8, 0, -0.44
-- anode (V) — -0.76, -0.44, -0.13, 0.34
+- cathode (V) — 0.34, 0.8, 0, -0.44, 1.36, 1.5, 0.54, 1.07, 0.15, 0.77
+- anode (V) — -0.76, -0.44, -0.13, 0.34, -2.37, -1.66, -2.71, -0.25, -0.14, -0.41
 
 Cathode potential exceeds anode potential.
 
@@ -331,4 +331,15 @@ A constant current of {I} flows for {t}. The electron count per metal ion is {z}
 - M (g/mol) — 63.5, 108, 27
 - z (dimensionless) — 1, 2, 3
 
-Allowed (M, z) pairs are (63.5, 2), (108, 1), (27, 3).
+Practice (M, z) pairs are (63.5, 2), (108, 1), (27, 3).
+
+## physics_ohms_resistance
+
+Class 12 · Current Electricity · easy
+
+An ohmic resistor draws {I} at {V}. Find its resistance.
+
+**R = V / I** in ohm
+
+- V (V) — 1 to 240
+- I (A) — 1 to 10

@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from functools import lru_cache
@@ -9,24 +8,30 @@ import sympy as s
 from .alternatives import alternatives
 from .base import (
     Distractor,
-    FormulaReference,
     GeneratedQuestion,
     GivenValue,
     NumericalResult,
     NumericalTemplate,
 )
-from .registry import templates
+from .formatting import feedback, latex_steps, quantity
+from .references import reference
+from .registry import resistance_from_voltage, templates
 
 INDEX = {t.template_id: t for t in templates}
 if len(INDEX) != len(templates):
     raise RuntimeError("Duplicate template")
 for spec in templates:
     spec.check_dimensions()
+resistance_from_voltage.check_dimensions()
+INDEX[resistance_from_voltage.template_id] = resistance_from_voltage
 RETRIES = 50
 
 
-def list_templates() -> list[str]:
-    return list(INDEX)
+def list_templates(*, include_variants=False) -> list[str]:
+    """The original practice inventory stays stable for existing callers."""
+    if include_variants:
+        return list(INDEX)
+    return [t.template_id for t in templates]
 
 
 def supports_template(template_id: str) -> bool:
@@ -41,6 +46,7 @@ def get_template(template_id: str) -> NumericalTemplate:
 
 @lru_cache(maxsize=10000)
 def display(x: s.Expr, unit: str) -> str:
+    """Legacy six-digit output. Student-facing code uses formatting.quantity."""
     x = s.sympify(x, strict=True)
     if x.is_real is not True or x.is_finite is not True:
         raise ValueError("Nonfinite or complex option")
@@ -48,18 +54,69 @@ def display(x: s.Expr, unit: str) -> str:
         ctx.prec = 6
         ctx.rounding = "ROUND_HALF_EVEN"
         number = (
-            Decimal(int(x.p)) / Decimal(int(x.q)) if x.is_Rational else Decimal(str(x.evalf(30)))
+            Decimal(int(x.p)) / Decimal(int(x.q))
+            if x.is_Rational
+            else Decimal(str(x.evalf(30)))
         ).normalize()
-        label = format(number, "f") if -4 <= number.adjusted() < 6 else format(number, "E")
+        label = (
+            format(number, "f") if -4 <= number.adjusted() < 6 else format(number, "E")
+        )
     return f"{label} {unit}".strip()
 
 
-def values(t: NumericalTemplate, givens: dict) -> tuple:
+def validate_physical_constraints(t, args):
+    for name, x in zip(t.inputs, args, strict=True):
+        if (
+            name
+            in {
+                "mass",
+                "g",
+                "h",
+                "R",
+                "R1",
+                "R2",
+                "M",
+                "n",
+                "amount",
+                "total",
+                "initial",
+                "final",
+                "H",
+                "A",
+                "B",
+                "C",
+                "z",
+                "d",
+                "F",
+            }
+            and x <= 0
+        ):
+            raise ValueError(f"{name} must be positive")
+        if name == "t" and (x < 0 or (not x and t.unit in {"W", "g"})):
+            raise ValueError("Invalid time")
+        if name == "theta" and (not 0 <= x <= 180 or x.q > 10000):
+            raise ValueError("Angle must be in [0,180]")
+        if name == "u" and "f" in t.inputs and x >= 0:
+            raise ValueError("Real object requires u < 0")
+        if name == "u" and "d" in t.inputs and x < 0:
+            raise ValueError("Speed cannot be negative")
+        if name in {"solute", "I", "W", "V"} and x < 0:
+            raise ValueError("Expected a nonnegative magnitude")
+        if name == "V" and x == 0:
+            raise ValueError("Supply voltage must be positive")
+        if t.inputs[name].unit == "m/s" and abs(x) >= 299792458:
+            raise ValueError("Outside classical speed range")
+    if t.topic == "ph" and args[0] > 55:
+        raise ValueError("Outside the supported concentration model")
+    if not t.condition(*args):
+        raise ValueError("Inputs violate the formula assumptions")
+
+
+def values(t: NumericalTemplate, givens: dict, *, generation=False) -> tuple:
     if not isinstance(givens, dict) or givens.keys() != t.inputs.keys():
         raise ValueError(f"Expected {list(t.inputs)}")
-    args = tuple(v.read(givens[k]) for k, v in t.inputs.items())
-    if not t.condition(*args):
-        raise ValueError("Inputs violate assumptions: " + t.wording)
+    args = tuple(v.read(givens[k], generation=generation) for k, v in t.inputs.items())
+    validate_physical_constraints(t, args)
     return args
 
 
@@ -69,7 +126,14 @@ def latex(key: str) -> str:
     return (
         s.latex(s.Symbol(t.formula.split(" = ")[0]))
         + " = "
-        + s.latex(t.calculate(*map(s.Symbol, t.inputs)))
+        + s.latex(
+            t.calculate(
+                *(
+                    s.Symbol({"mass": "m", "velocity": "v", "theta": "theta"}.get(k, k))
+                    for k in t.inputs
+                )
+            )
+        )
     )
 
 
@@ -77,7 +141,11 @@ def solve_template(template_id: str, givens: dict) -> NumericalResult:
     t = get_template(template_id)
     args = values(t, givens)
     x = checked_value(t, args)
-    return describe(t, args, x, display(x, t.unit))
+    original = {
+        k: GivenValue.model_validate(v) if isinstance(v, dict) else v
+        for k, v in givens.items()
+    }
+    return describe(t, args, x, quantity(x, t.unit), original)
 
 
 def checked_value(t: NumericalTemplate, args: tuple) -> s.Expr:
@@ -87,27 +155,25 @@ def checked_value(t: NumericalTemplate, args: tuple) -> s.Expr:
     return x
 
 
-def describe(t: NumericalTemplate, args: tuple, x: s.Expr, answer: str) -> NumericalResult:
-    """Render canonical feedback from an already checked number."""
-    template_id = t.template_id
-    names = dict(zip(t.inputs, args, strict=True))
-    substitution = re.sub(
-        r"\b[A-Za-z]\w*\b",
-        lambda m: f"({names[m[0]]})" if m[0] in names else m[0],
-        t.formula.replace("²", "^2"),
-    )
-    given = ", ".join(f"{k} = {names[k]} {v.unit}" for k, v in t.inputs.items())
+def describe(
+    t: NumericalTemplate, args: tuple, x: s.Expr, answer: str, original=None
+) -> NumericalResult:
+    ref = reference(t)
+    steps = feedback(t, args, x, answer, original or {})
+    if ref.verified:
+        steps.append(
+            f"NCERT {ref.edition}, {ref.chapter}, {ref.section}, p. {ref.page}"
+        )
     return NumericalResult(
-        template_id=template_id,
+        template_id=t.template_id,
         exact=str(x),
         unit=t.unit,
         answer=answer,
         formula=t.formula,
-        formula_latex=latex(template_id),
-        steps=[given, t.formula, substitution, f"Result (up to 6 significant figures) = {answer}"],
-        ncert_reference=FormulaReference(
-            subject=t.subject, grade=t.grade, chapter=t.chapter, formula=t.formula
-        ),
+        formula_latex=latex(t.template_id),
+        steps=steps,
+        steps_latex=latex_steps(t, args, x, original or {}, latex(t.template_id)),
+        ncert_reference=ref,
     )
 
 
@@ -134,17 +200,21 @@ def candidates(t, args, x):
 
 
 def distractors(
-    t: NumericalTemplate, args: tuple, x: s.Expr | None = None, stats: GenerationStats | None = None
+    t: NumericalTemplate,
+    args: tuple,
+    x: s.Expr | None = None,
+    stats: GenerationStats | None = None,
+    digits=3,
 ) -> list[Distractor]:
     if x is None:
         x = checked_value(t, args)
     if stats is None:
         stats = GenerationStats()
-    seen = {display(x, t.unit)}
+    seen = {quantity(x, t.unit, digits)}
     wrong = []
     for tag, msg, value in candidates(t, args, x):
         try:
-            label = display(value, t.unit)
+            label = quantity(value, t.unit, digits)
         except ValueError:
             stats.invalid_candidates += 1
             continue
@@ -158,44 +228,134 @@ def distractors(
     return wrong
 
 
-def stem(t, givens):
-    return t.wording.format(
-        **{
-            k: str(g.value)
-            if g.unit == "dimensionless"
-            else f"{g.value}°"
-            if g.unit == "degree"
-            else f"{g.value} {g.unit}".strip()
-            for k, g in givens.items()
-        }
+def stem(t, givens, variant=0):
+    labels = {
+        k: quantity(s.Rational(str(g.value)), g.unit, 70) for k, g in givens.items()
+    }
+    wording = t.wording
+    if variant == 1:
+        wording = (
+            wording.replace("Find ", "Calculate ")
+            .replace(", find ", ", calculate ")
+            .replace(
+                "How many molecules are in", "Determine the number of molecules in"
+            )
+        )
+    elif variant == 2:
+        context, sep, task = wording.partition(". Find ")
+        if sep:
+            wording = "Determine " + task + " " + context + "."
+        else:
+            wording = (
+                wording.replace("Find ", "Determine ")
+                .replace(", find ", ", determine ")
+                .replace(
+                    "How many molecules are in", "Calculate the molecular count in"
+                )
+            )
+    elif variant != 0:
+        raise ValueError("Unknown wording")
+    return wording.format(**labels)
+
+
+def fingerprint(q):
+    t = get_template(q.template_id)
+    args = values(t, q.givens)
+    if set(t.inputs) == {"R1", "R2"}:
+        args = tuple(sorted(args))
+    return (t.template_id, t.formula, t.unit, args)
+
+
+def draw(t, rng, mode):
+    data = {}
+    for k, v in t.inputs.items():
+        if v.choices:
+            choices = v.choices
+            if k == "theta" and mode == "conceptual":
+                choices = (90,)
+            if k == "theta" and mode != "conceptual":
+                choices = tuple(x for x in choices if x != 90) + (
+                    (90,) if mode == "mixed" and rng.randrange(12) == 0 else ()
+                )
+            n = rng.choice(choices)
+        else:
+            low, high = v.minimum_tick, v.maximum_tick
+            if mode == "easy":
+                high = max(low, high // 2)
+            if mode == "hard" and low > 0:
+                low = max(low, high // 2)
+            n = rng.randint(low, high)
+            if v.divisor != 1:
+                n = n / v.divisor
+        unit = v.unit
+        if mode == "hard" and unit in {"kg", "L", "m/s"}:
+            unit, scale = {"kg": ("g", 1000), "L": ("mL", 1000), "m/s": ("km/h", 3.6)}[
+                unit
+            ]
+            n = round(n * scale, 6)
+        data[k] = GivenValue(value=n, unit=unit)
+    return data
+
+
+def trivial(t, args):
+    d = dict(zip(t.inputs, args, strict=True))
+    return (
+        any(d.get(k) == 0 for k in ("I", "velocity", "t", "a"))
+        or t.calculate(*args) == 0
     )
 
 
+class GenerationExhausted(RuntimeError):
+    """The session could not find a fresh question within its retry budget."""
+
+
 def generate_question(
-    template_id: str, seed: int | None = None, *, stats: GenerationStats | None = None
+    template_id: str,
+    seed: int | None = None,
+    *,
+    stats: GenerationStats | None = None,
+    mode="mixed",
+    seen=None,
 ) -> GeneratedQuestion:
     t = get_template(template_id)
     rng = Random(seed)
     stats = stats if stats is not None else GenerationStats()
+    if mode not in {"mixed", "standard", "conceptual", "easy", "medium", "hard"}:
+        raise ValueError("Unknown practice mode")
     for attempt in range(RETRIES):
         if attempt:
             stats.retries += 1
-        givens = {
-            k: GivenValue(
-                value=rng.choice(v.choices) if v.choices else rng.randint(v.low, v.high),
-                unit=v.unit,
-            )
-            for k, v in t.inputs.items()
-        }
+        givens = draw(t, rng, mode)
         try:
-            args = values(t, givens)
+            args = values(t, givens, generation=True)
+            if (
+                mode != "conceptual"
+                and (mode != "mixed" or t.topic in {"ohms law", "kinetic energy"})
+                and trivial(t, args)
+            ):
+                continue
         except ValueError:
             stats.invalid_inputs += 1
             continue
         question = assemble(t, givens, args, rng, stats)
         if question is not None:
+            if seen is not None:
+                key = fingerprint(question)
+                if key in seen:
+                    continue
+                seen.add(key)
             return question
-    raise RuntimeError(f"Exhausted {RETRIES} attempts for {template_id}, seed {seed}")
+    raise GenerationExhausted(
+        f"Exhausted {RETRIES} attempts to find a distinct valid question for {template_id}, seed {seed}"
+    )
+
+
+def option_pool(t, args, x, stats):
+    for digits in range(3, 7):
+        wrong = distractors(t, args, x, stats, digits)
+        if len(wrong) == 3:
+            return digits, wrong
+    return 6, []
 
 
 def assemble(
@@ -206,8 +366,8 @@ def assemble(
     stats: GenerationStats,
 ) -> GeneratedQuestion | None:
     x = checked_value(t, args)
-    result = describe(t, args, x, display(x, t.unit))
-    wrong = distractors(t, args, x, stats)
+    digits, wrong = option_pool(t, args, x, stats)
+    result = describe(t, args, x, quantity(x, t.unit, digits), givens)
     if len(wrong) != 3:
         stats.exhausted_pools += 1
         return None
@@ -216,14 +376,17 @@ def assemble(
     key = labels.pop()
     mistakes = dict(zip(labels, wrong, strict=True))
     options = {k: result.answer if k == key else mistakes[k].value for k in "ABCD"}
+    variant = rng.randrange(3)
     return GeneratedQuestion(
         **dict(result),
         subject=t.subject,
         chapter=t.chapter,
         difficulty=t.difficulty,
-        question=stem(t, givens),
+        question=stem(t, givens, variant),
+        variant=variant,
         givens=givens,
         options=options,
+        precision=digits,
         selected_option=key,
         distractors=mistakes,
     )
@@ -233,23 +396,16 @@ def validate_question(question: GeneratedQuestion) -> bool:
     q = question
     try:
         t = get_template(q.template_id)
-        args = values(t, q.givens)
-        # Check the claimed exact answer without parsing expressions from JSON.
-        if q.template_id == "physics_velocity_displacement":
-            u, a, d = args
-            expected = s.sqrt(u * u + d * a * 2)
-        elif not re.fullmatch(r"-?\d{1,180}(/\d{1,180})?", q.exact):
-            return False
-        else:
-            expected = s.Rational(q.exact)
-        if t.template_id == "chemistry_ph" and expected not in (2, 3, 4, 5):
-            return False
-        if not t.verify(expected, *args):
-            return False
-        canonical = describe(t, args, expected, display(expected, t.unit))
-        wrong = {d.tag: d for d in distractors(t, args, expected, GenerationStats())}
+        args = values(t, q.givens, generation=True)
+        expected = checked_value(t, args)
+        digits, pool = option_pool(t, args, expected, GenerationStats())
+        canonical = describe(
+            t, args, expected, quantity(expected, t.unit, digits), q.givens
+        )
+        wrong = {d.tag: d for d in pool}
         return bool(
-            q.track == canonical.track
+            q.precision == digits
+            and q.track == canonical.track
             and q.steps == canonical.steps
             and q.formula_latex == canonical.formula_latex
             and q.ncert_reference == canonical.ncert_reference
@@ -259,22 +415,32 @@ def validate_question(question: GeneratedQuestion) -> bool:
             and q.subject == t.subject
             and q.chapter == t.chapter
             and q.difficulty == t.difficulty
-            and all(g.unit == t.inputs[k].unit for k, g in q.givens.items())
-            and q.question == stem(t, q.givens)
+            and q.steps_latex == canonical.steps_latex
+            and q.question == stem(t, q.givens, q.variant)
             and q.formula == t.formula
             and set(q.options) == set("ABCD")
             and len(set(q.options.values())) == 4
-            and q.options[q.selected_option] == q.answer == display(expected, t.unit)
+            and q.options[q.selected_option]
+            == q.answer
+            == quantity(expected, t.unit, digits)
             and set(q.distractors) == set("ABCD") - {q.selected_option}
             and {d.tag for d in q.distractors.values()} == wrong.keys()
-            and all(d == wrong[d.tag] and d.value == q.options[k] for k, d in q.distractors.items())
+            and all(
+                d == wrong[d.tag] and d.value == q.options[k]
+                for k, d in q.distractors.items()
+            )
         )
     except (ValueError, KeyError, ArithmeticError, TypeError, AttributeError):
         return False
 
 
 def generate_questions(
-    subject: str, count: int, difficulty: str | None = None, seed: int | None = None
+    subject: str,
+    count: int,
+    difficulty: str | None = None,
+    seed: int | None = None,
+    *,
+    mode=None,
 ) -> list[GeneratedQuestion]:
     pool = [
         t.template_id
@@ -284,7 +450,26 @@ def generate_questions(
     if not pool or type(count) is not int or count < 1:
         raise ValueError("Unsupported subject, difficulty or count")
     rng = Random(seed)
-    return [generate_question(rng.choice(pool), rng.getrandbits(64)) for _ in range(count)]
+    seen = set()
+    questions = []
+    while len(questions) < count:
+        if not pool:
+            raise RuntimeError(
+                "No more distinct questions within the session retry budget"
+            )
+        key = rng.choice(pool)
+        try:
+            questions.append(
+                generate_question(
+                    key,
+                    rng.getrandbits(64),
+                    seen=seen,
+                    mode=mode or difficulty or "standard",
+                )
+            )
+        except GenerationExhausted:
+            pool.remove(key)
+    return questions
 
 
 def solve_supported(template_id: str, givens: dict) -> dict:
@@ -293,4 +478,8 @@ def solve_supported(template_id: str, givens: dict) -> dict:
         result = solve_template(template_id, givens)
     except ValueError as exc:
         return {"status": "unsupported", "reason": str(exc)}
-    return {"status": "solved", "track": "B", "result": result.model_dump(by_alias=True)}
+    return {
+        "status": "solved",
+        "track": "B",
+        "result": result.model_dump(by_alias=True),
+    }

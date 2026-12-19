@@ -7,9 +7,17 @@ def alternatives(key: str, args: tuple):
     if key == "physics_work":
         force, d, theta = args
         scale = force * d
-        yield "sine_projection", "Used sine instead of cosine", scale * cosine(90 - theta)
+        yield (
+            "sine_projection",
+            "Used sine instead of cosine",
+            scale * cosine(90 - theta),
+        )
         yield "opposing_force", "Assumed the force directly opposes motion", -scale
-        yield "half_product", "Used half the unprojected force-distance product", scale / 2
+        yield (
+            "half_product",
+            "Used half the unprojected force-distance product",
+            scale / 2,
+        )
         yield "perpendicular", "Assumed perpendicular motion", 0
     elif key == "physics_kinetic_energy":
         mass, v = args
@@ -17,7 +25,7 @@ def alternatives(key: str, args: tuple):
         yield "mass_only", "Reported the mass as energy", mass
         yield "weight", "Reported weight using g = 10", 10 * mass
     elif key == "physics_ohms_law":
-        current, r = args
+        _current, r = args
         yield "resistance_only", "Reported resistance as voltage", r
         yield "conductance", "Reported reciprocal resistance", 1 / r
         yield "two_resistors", "Used two equal resistors in series at 1 A", 2 * r
@@ -61,7 +69,11 @@ def alternatives(key: str, args: tuple):
         )
     elif key in {"physics_parallel_resistance", "physics_series_resistance"}:
         r1, r2 = args
-        yield "extra_resistor", "Counted a third resistor equal to the first in series", 2 * r1 + r2
+        yield (
+            "extra_resistor",
+            "Counted a third resistor equal to the first in series",
+            2 * r1 + r2,
+        )
         yield "difference", "Subtracted instead of combining resistances", abs(r1 - r2)
     elif key in {"chemistry_molarity", "chemistry_molality"}:
         n, amount = args

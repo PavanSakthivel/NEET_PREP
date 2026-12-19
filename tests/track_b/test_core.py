@@ -1,15 +1,19 @@
 import pytest
 
-from app.tracks.track_b.computation import generate_question, solve_template, validate_question
+from app.tracks.track_b.computation import (
+    generate_question,
+    solve_template,
+    validate_question,
+)
 
 
 @pytest.mark.parametrize(
     "name,data,answer",
     [
-        ("kinetic_energy", dict(mass=5, velocity=4), "40 J"),
-        ("final_velocity", dict(u=2, a=-3, t=2), "-4 m/s"),
-        ("ohms_law", dict(I=3, R=4), "12 V"),
-        ("potential_energy", dict(mass=2, h=3, g=9.8), "58.8 J"),
+        ("kinetic_energy", {"mass": 5, "velocity": 4}, "40 J"),
+        ("final_velocity", {"u": 2, "a": -3, "t": 2}, "-4 m/s"),
+        ("ohms_law", {"I": 3, "R": 4}, "12 V"),
+        ("potential_energy", {"mass": 2, "h": 3, "g": 9.8}, "58.8 J"),
     ],
 )
 def test_core(name, data, answer):

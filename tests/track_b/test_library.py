@@ -14,7 +14,9 @@ def test_record(key):
     q = e.generate_question(key, 42)
     assert random.getstate() == state
     assert q == e.generate_question(key, 42)
-    assert q == e.GeneratedQuestion.model_validate_json(q.model_dump_json(by_alias=True))
+    assert q == e.GeneratedQuestion.model_validate_json(
+        q.model_dump_json(by_alias=True)
+    )
     assert set(q.student()) == {
         "track",
         "template_id",
@@ -69,7 +71,9 @@ def test_record(key):
 )
 def test_known(key, args, exact):
     assert (
-        e.solve_template(key, dict(zip(e.get_template(key).inputs, args, strict=True))).exact
+        e.solve_template(
+            key, dict(zip(e.get_template(key).inputs, args, strict=True))
+        ).exact
         == exact
     )
 
@@ -99,7 +103,9 @@ def test_invalid(key, args):
 @given(st.integers(1, 100), st.integers(0, 40))
 def test_conversion(m, v):
     data = {"mass": {"value": m * 1000, "unit": "g"}, "velocity": v}
-    assert e.solve_template("physics_kinetic_energy", data).exact == str(s.Rational(m * v * v, 2))
+    assert e.solve_template("physics_kinetic_energy", data).exact == str(
+        s.Rational(m * v * v, 2)
+    )
 
 
 def test_api(monkeypatch):
@@ -113,7 +119,8 @@ def test_api(monkeypatch):
         "physics", 4, "hard", 1
     )
     assert {
-        e.generate_question("physics_final_velocity", i).selected_option for i in range(50)
+        e.generate_question("physics_final_velocity", i).selected_option
+        for i in range(50)
     } == set("ABCD")
     monkeypatch.setattr(e, "RETRIES", 2)
     monkeypatch.setattr(e, "distractors", lambda *_: [])
@@ -124,7 +131,9 @@ def test_api(monkeypatch):
 def test_formatting():
     assert e.display(s.Rational(1, 3), "V") == "0.333333 V"
     assert e.display(s.Integer(6022) * 10**20, "molecules") == "6.022E+23 molecules"
-    assert e.display(s.Rational(10000001, 10000000), "m") == e.display(s.Integer(1), "m")
+    assert e.display(s.Rational(10000001, 10000000), "m") == e.display(
+        s.Integer(1), "m"
+    )
     with pytest.raises(ValueError):
         e.display(s.oo, "m")
 
@@ -132,7 +141,10 @@ def test_formatting():
 def test_router():
     assert e.solve_supported("unmatched", {})["status"] == "unsupported"
     assert e.solve_supported("physics_ohms_law", {"I": 1})["status"] == "unsupported"
-    assert e.solve_supported("physics_ohms_law", {"I": 1, "R": 5})["result"]["answer"] == "5 V"
+    assert (
+        e.solve_supported("physics_ohms_law", {"I": 1, "R": 5})["result"]["answer"]
+        == "5 V"
+    )
 
 
 def test_exact_conversion():

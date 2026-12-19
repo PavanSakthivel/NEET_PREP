@@ -28,4 +28,4 @@ data/eval/last_refusal_run.jsonl
 
 
 .hypothesis/
-/NEET_TRACK_B/NEET_TRACK_B-handoff.zip
+/NEET_TRACK_B/*.zip
