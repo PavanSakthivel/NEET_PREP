@@ -11,7 +11,9 @@ def test_domain_witnesses(key):
     """Exercise every allowed discrete tuple and both ends of every interval."""
     t = e.get_template(key)
     domains = [v.choices or (v.low, v.high) for v in t.inputs.values()]
-    remaining = {name: set(domain) for name, domain in zip(t.inputs, domains, strict=True)}
+    remaining = {
+        name: set(domain) for name, domain in zip(t.inputs, domains, strict=True)
+    }
     for raw in product(*domains):
         givens = {
             k: e.GivenValue(value=x, unit=v.unit)
@@ -29,10 +31,18 @@ def test_domain_witnesses(key):
 
 @pytest.mark.parametrize(
     "key",
-    [k for k in e.list_templates() if any(v.choices for v in e.get_template(k).inputs.values())],
+    [
+        k
+        for k in e.list_templates()
+        if any(v.choices for v in e.get_template(k).inputs.values())
+    ],
 )
 def test_seeded_choices(key):
-    missing = {name: set(v.choices) for name, v in e.get_template(key).inputs.items() if v.choices}
+    missing = {
+        name: set(v.choices)
+        for name, v in e.get_template(key).inputs.items()
+        if v.choices
+    }
     for seed in range(300):
         q = e.generate_question(key, seed)
         assert e.validate_question(q)
@@ -81,7 +91,9 @@ def test_corrupt_feedback(field):
     if group == "reference":
         update = {
             "ncert_reference": q.ncert_reference.model_copy(
-                update={name: {"grade": 12, "page": 1, "verified": True}.get(name, "bad")}
+                update={
+                    name: {"grade": 12, "page": 1, "verified": True}.get(name, "bad")
+                }
             )
         }
     elif group == "wrong":

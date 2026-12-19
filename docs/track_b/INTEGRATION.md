@@ -2,9 +2,21 @@
 
 The engine lives in `app/tracks/track_b`. Run scripts and tests from the repository root using the shared lockfile.
 
-## Router boundary
+## Proposed dispatch for Pavan
 
-Use list_templates and supports_template for discovery. Accept a template ID and typed givens from an explicit practice flow. solve_template returns a NumericalResult with track="B". solve_supported returns status solved with track="B" both on the envelope and in result, or status unsupported with a reason. Generated questions and their student views carry the same track field. Treat unsupported as terminal for numerical requests. Never send them to an LLM for a guess. Leave free-text requests on the existing guarded path. Later matching needs a unique target quantity, complete units, signed conventions and validated assumptions. Reject ambiguous matches and check supplied options for exactly one equivalent value before assigning a letter.
+There is no shared router in this checkout. The existing scripts/ask.py, recall.py, services and numerical guard remain unchanged. To try typed solving today use scripts/ask_numerical.py. In the future shared entry point, dispatch before creating retrieval, database or model clients.
+
+```python
+from app.tracks.numerical import is_numerical_question
+from app.tracks.track_b.solver import solve_numerical_question
+
+def dispatch(question, options, subject, *, numerical, theory):
+    if numerical or is_numerical_question(question, options):
+        return solve_numerical_question(question, options, subject)
+    return theory(question, options, subject)
+```
+
+Here numerical is an explicit practice intent. The guard is heuristic and can miss abbreviated calculations. Before enabling automatic free-text routing, add a conservative triage step for quantities, ambiguous calculations and mixed requests. Route confirmed theory only to the existing cited Track A path. Every Track B status is terminal. Show the reason for a refusal and allow the student to clarify. Never pass arithmetic failures to a language model. No model extractor is enabled. A future extractor may propose evidence spans, units and a registered target only. Reparse spans, check coverage and reject conflicts before calling the deterministic engine.
 
 ## Shared result adapter
 

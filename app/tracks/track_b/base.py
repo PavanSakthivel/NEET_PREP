@@ -1,7 +1,8 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Callable, Literal
+from typing import Literal
 
 import pint
 import sympy as s
@@ -13,7 +14,9 @@ units.define("molecules = []")
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, strict=True, extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        populate_by_name=True, strict=True, extra="forbid", frozen=True
+    )
 
 
 class GivenValue(Model):
@@ -28,6 +31,11 @@ class FormulaReference(Model):
     formula: str
     section: str | None = None
     page: int | None = None
+    source: Literal["NCERT"] = "NCERT"
+    section_number: str | None = None
+    pdf_page: int | None = None
+    chapter_code: str | None = None
+    edition: str | None = None
     verified: bool = False
 
 
@@ -39,6 +47,7 @@ class NumericalResult(Model):
     unit: str
     formula: str
     formula_latex: str
+    steps_latex: list[str] = Field(default_factory=list)
     steps: list[str]
     ncert_reference: FormulaReference
 
@@ -57,6 +66,8 @@ class GeneratedQuestion(NumericalResult):
     question: str
     givens: dict[str, GivenValue]
     options: dict[str, str]
+    variant: Literal[0, 1, 2] = 0
+    precision: int = 3
     selected_option: Literal["A", "B", "C", "D"]
     distractors: dict[str, Distractor]
 
@@ -77,10 +88,28 @@ class GeneratedQuestion(NumericalResult):
 
 @lru_cache(maxsize=256)
 def factor(source: str, target: str) -> s.Rational:
+    source = {
+        "Ω": "ohm",
+        "kΩ": "kohm",
+        "cm³": "cm^3",
+        "m/s²": "m/s^2",
+        "kmph": "km/h",
+        "°": "degree",
+    }.get(source, source)
     if source == target:
         return s.Integer(1)
+    if target in ("", "dimensionless", "%", "molecules") or (
+        source in {"degree", "deg"}
+    ) != (target == "degree"):
+        raise ValueError("Unit mismatch")
     if source not in {
         "g",
+        "cm^3",
+        "W",
+        "kW",
+        "mol/kg",
+        "L/mol",
+        "dioptre",
         "kg",
         "mg",
         "m",
@@ -128,11 +157,21 @@ def factor(source: str, target: str) -> s.Rational:
 @dataclass(frozen=True)
 class Variable:
     unit: str
-    low: int
-    high: int
+    low: int | float
+    high: int | float
     choices: tuple = ()
 
-    def read(self, raw) -> s.Rational:
+    divisor: int = 1
+
+    @property
+    def minimum_tick(self):
+        return round(self.low * self.divisor)
+
+    @property
+    def maximum_tick(self):
+        return round(self.high * self.divisor)
+
+    def read(self, raw, *, generation=False) -> s.Rational:
         if isinstance(raw, dict):
             raw = GivenValue.model_validate(raw)
         if isinstance(raw, GivenValue):
@@ -140,13 +179,22 @@ class Variable:
             raw = raw.value
         else:
             scale = 1
-        if not re.fullmatch(r"[+-]?\d{1,30}(?:\.\d{1,30})?(?:[eE][+-]?\d{1,2})?", str(raw)):
+        if not re.fullmatch(
+            r"[+-]?\d{1,30}(?:\.\d{1,30})?(?:[eE][+-]?\d{1,2})?", str(raw)
+        ):
             raise ValueError("Expected a finite decimal")
         x = s.Rational(str(raw)) * scale
+        if abs(x) > 10**30 or (x and abs(x) < s.Rational(1, 10**30)):
+            raise ValueError("Magnitude outside resource bounds")
+        if not generation:
+            return x
         if self.choices:
             valid = any(x == s.Rational(str(c)) for c in self.choices)
         else:
-            valid = self.low <= x <= self.high
+            valid = (
+                self.minimum_tick <= x * self.divisor <= self.maximum_tick
+                and (x * self.divisor).is_integer
+            )
         if not valid:
             raise ValueError(f"{x} outside {self}")
         return x
@@ -180,5 +228,7 @@ class NumericalTemplate:
         return self.template_id.split("_", 1)[1].replace("_", " ")
 
     def check_dimensions(self):
-        values = [units.Quantity(i, x.unit) for i, x in enumerate(self.inputs.values(), 2)]
+        values = [
+            units.Quantity(i, x.unit) for i, x in enumerate(self.inputs.values(), 2)
+        ]
         self.calculate(*values).to(self.unit)
