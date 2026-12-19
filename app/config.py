@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     embedding_model: str = "nomic-embed-text"
     embedding_dim: int = 768
 
+    # Second model for verifying generated questions (Track A/C question bank): any free-tier
+    # OpenAI-compatible endpoint, e.g. Groq (https://api.groq.com/openai/v1) or Gemini
+    # (https://generativelanguage.googleapis.com/v1beta/openai). Model names change often:
+    # list the current ones with `uv run python scripts/generate_trackc_questions.py models`.
+    verifier_base_url: str = "https://api.groq.com/openai/v1"
+    verifier_api_key: str = ""
+    verifier_model: str = ""
+    # Seconds between verifier calls, to stay under free-tier per-minute limits.
+    verifier_min_interval_s: float = 2.5
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 
