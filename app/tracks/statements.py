@@ -10,9 +10,13 @@ NEET asks many questions whose options are patterns of true/false statements:
 
 A 7B model reading the whole question at once often gets the right facts but the wrong option.
 Here the model only returns one verdict per statement (true / false / not_covered), each tied to a
-numbered NCERT passage. Code then finds the single option consistent with those verdicts. If any
-statement the options depend on is not decided by a passage, or no option (or more than one)
-fits, the question is returned as not covered instead of guessing.
+numbered NCERT passage. Code then finds the options consistent with those verdicts, treating a
+statement no passage decides as "could be either". If exactly one option fits, it is the answer
+(NEET has one correct option); if none or several fit, the question is returned as not covered
+instead of guessing.
+
+Statements are labelled S1, S2... or "Statement A", never [1] [2], so the model cannot confuse a
+statement label with a passage number.
 """
 from __future__ import annotations
 
@@ -268,7 +272,7 @@ def parse_statement_question(
         return StatementQuestion(
             kind="option_statements",
             lead=stem,
-            statements=[(str(i), options[k].strip()) for i, k in enumerate(LETTERS, 1)],
+            statements=[(f"S{i}", options[k].strip()) for i, k in enumerate(LETTERS, 1)],
             polarity=not _asks_for_false(stem),
         )
     return None
@@ -297,43 +301,49 @@ def _asks_for_false(instruction: str) -> bool:
 
 # ---------------------------------------------------------------- resolving
 
+def _consistent(truth: Truth, verdicts: dict[str, bool | None]) -> bool:
+    """An option's truth pattern fits unless a DECIDED verdict contradicts it."""
+    return all(verdicts.get(lab) is None or verdicts[lab] is v for lab, v in truth.items())
+
+
 def choose_option(
     sq: StatementQuestion, verdicts: dict[str, bool | None], explains: bool | None = None
 ) -> str | None:
-    """The single option letter consistent with the verdicts, or None. A verdict of None (not
-    decided by a passage) for a statement the options depend on makes the answer None."""
+    """The single option letter consistent with the verdicts, or None.
+
+    A statement no passage decides (verdict None) can be either true or false, so it rules no
+    option out. NEET questions have exactly one correct option, so if only one option survives,
+    it is the answer even when some statements are undecided. Nothing decided -> every option
+    survives -> None."""
+    if all(verdicts.get(lab) is None for lab, _ in sq.statements):
+        return None
+
     if sq.kind == "option_statements":
-        if any(verdicts.get(lab) is None for lab, _ in sq.statements):
-            return None
-        hits = [
-            letter
-            for letter, (lab, _) in zip(LETTERS, sq.statements, strict=True)
-            if verdicts[lab] is sq.polarity
-        ]
-        return hits[0] if len(hits) == 1 else None
+        target = sq.polarity  # True: pick the correct statement; False: the incorrect one
+        pairs = list(zip(LETTERS, (lab for lab, _ in sq.statements), strict=True))
+        confirmed = [letter for letter, lab in pairs if verdicts.get(lab) is target]
+        if len(confirmed) == 1:
+            return confirmed[0]
+        if confirmed:
+            return None  # two options both confirmed: the verdicts contradict the question
+        open_ = [letter for letter, lab in pairs if verdicts.get(lab) is None]
+        return open_[0] if len(open_) == 1 else None  # all others ruled out
 
     if sq.kind == "count":
-        if any(verdicts.get(lab) is None for lab, _ in sq.statements):
-            return None
-        n = sum(bool(verdicts[lab]) for lab, _ in sq.statements)
-        hits = [k for k, c in sq.option_counts.items() if c == n]
+        known_true = sum(1 for lab, _ in sq.statements if verdicts.get(lab) is True)
+        unknown = sum(1 for lab, _ in sq.statements if verdicts.get(lab) is None)
+        hits = [k for k, c in sq.option_counts.items() if known_true <= c <= known_true + unknown]
         return hits[0] if len(hits) == 1 else None
 
     hits = []
     for letter, truth in sq.option_truths.items():
-        if any(verdicts.get(lab) is None for lab in truth):
-            continue
-        if any(verdicts[lab] is not v for lab, v in truth.items()):
+        if not _consistent(truth, verdicts):
             continue
         if sq.kind == "assertion_reason":
             claimed = sq.option_explains.get(letter)
-            if claimed is not None and (explains is None or claimed is not explains):
+            if claimed is not None and explains is not None and claimed is not explains:
                 continue
         hits.append(letter)
-    # Undecided statements: refuse if the options disagree on them.
-    needed = {lab for t in sq.option_truths.values() for lab in t}
-    if any(verdicts.get(lab) is None for lab in needed):
-        return None
     return hits[0] if len(hits) == 1 else None
 
 
@@ -381,12 +391,15 @@ def _judge_prompt(sq: StatementQuestion) -> str:
         else ""
     )
     return (
-        "You check statements for a NEET student against numbered NCERT passages.\n"
+        "You check statements for a NEET student against NCERT passages. Passages are "
+        "numbered [1], [2], ...; statements have their own labels (S1, S2, ... or A, B, ...), "
+        "which are NOT passage numbers.\n"
         "For EACH statement, decide using ONLY the passages:\n"
         '- "true" if a passage states or directly implies it;\n'
         '- "false" if a passage contradicts it;\n'
         '- "not_covered" if no passage decides it. Never use outside knowledge.\n'
-        'Give the deciding passage number in "passage" (null only for not_covered). '
+        'Give the deciding PASSAGE number (from [1], [2], ...) in "passage" '
+        "(null only for not_covered). "
         "Judge every statement on its own; do not try to match an answer option." + extra
         + '\nReply only with JSON: {"judgements": [{"label", "verdict", "passage"}, ...]'
         + (', "reason_explains_assertion"' if sq.kind == "assertion_reason" else "")
@@ -395,10 +408,12 @@ def _judge_prompt(sq: StatementQuestion) -> str:
 
 
 def format_statements(sq: StatementQuestion) -> str:
-    lines = [sq.lead] if sq.lead and sq.kind != "option_statements" else []
     if sq.kind == "option_statements":
-        lines = ["Statements:"]
-    lines += [f"[{lab}] {text}" for lab, text in sq.statements]
+        lines = [f"Question: {sq.lead}", "Judge each of these statements:"]
+    else:
+        lines = [f"Question: {sq.lead}"] if sq.lead else []
+        lines.append("Statements to judge:")
+    lines += [f"Statement {lab}: {text}" for lab, text in sq.statements]
     return "\n".join(lines)
 
 
@@ -466,9 +481,11 @@ def answer_statements(
     )
     letter = choose_option(sq, verdicts, explains)
     word = {True: "correct", False: "incorrect", None: "not decided by NCERT"}
+    def shown(lab: str) -> str:
+        return f"Option {lab[1:]}" if sq.kind == "option_statements" else f"Statement {lab}"
+
     lines = [
-        f"{'Statement ' if sq.kind != 'option_statements' else 'Option '}{lab}: {word[verdicts[lab]]}"
-        + (f" [{cites[lab]}]" if cites[lab] else "")
+        f"{shown(lab)}: {word[verdicts[lab]]}" + (f" [{cites[lab]}]" if cites[lab] else "")
         for lab, _ in sq.statements
     ]
     if sq.kind == "assertion_reason" and verdicts.get("A") and verdicts.get("R"):
@@ -503,8 +520,13 @@ def answer_statements(
             covered=False, answer=NOT_COVERED_MSG, valid_json=True,
             warning="statement_check_no_citation", **common,
         )
+    partial = any(verdicts.get(lab) is None for lab, _ in sq.statements)
+    if partial:
+        lines.append("Chosen by elimination: the only option consistent with the decided statements.")
+        common["reasoning"] = "\n".join(lines)
     return AnswerResult(
         covered=True,
+        warning="statement_check_by_elimination" if partial else None,
         answer="\n".join(lines),
         selected_option=letter,  # type: ignore[arg-type]
         citations=citations,

@@ -100,10 +100,31 @@ class ChooseTests(unittest.TestCase):
         v = {"A": True, "B": False, "C": True, "D": True, "E": False}
         self.assertEqual(choose_option(sq, v), "C")
 
-    def test_undecided_statement_refuses(self):
+    def test_elimination_with_undecided_statements(self):
+        # Real run (NEET 2026 q176): A, C, D decided true, B and E undecided -> only C fits.
         sq = parse_statement_question(LABELLED, LABELLED_OPTS)
-        v = {"A": True, "B": False, "C": True, "D": None, "E": False}
-        self.assertIsNone(choose_option(sq, v))
+        v = {"A": True, "B": None, "C": True, "D": True, "E": None}
+        self.assertEqual(choose_option(sq, v), "C")
+
+    def test_undecided_statement_refuses_when_two_options_fit(self):
+        sq = parse_statement_question(LABELLED, LABELLED_OPTS)
+        v = {"A": True, "B": None, "C": None, "D": None, "E": False}
+        self.assertIsNone(choose_option(sq, v))  # "A, B and D only" and "A, C and D only" both fit
+
+    def test_nothing_decided_refuses(self):
+        sq = parse_statement_question(LABELLED, LABELLED_OPTS)
+        self.assertIsNone(choose_option(sq, {k: None for k in "ABCDE"}))
+
+    def test_two_statements_with_one_undecided_refuses(self):
+        sq = parse_statement_question(TWO, TWO_OPTS)
+        self.assertIsNone(choose_option(sq, {"I": True, "II": None}))
+        self.assertEqual(choose_option(sq, {"I": False, "II": False}), "B")
+
+    def test_count_uses_the_possible_range(self):
+        stem = "A. One here. B. Two here. C. Three here. D. Four here. How many of the above are correct?"
+        sq = parse_statement_question(stem, {"A": "One", "B": "Two", "C": "Three", "D": "Four"})
+        self.assertEqual(choose_option(sq, {"A": True, "B": True, "C": True, "D": None}), None)  # 3 or 4
+        self.assertEqual(choose_option(sq, {"A": True, "B": True, "C": False, "D": False}), "B")
 
     def test_pattern_matching_no_option_refuses(self):
         sq = parse_statement_question(LABELLED, LABELLED_OPTS)
@@ -113,14 +134,26 @@ class ChooseTests(unittest.TestCase):
         sq = parse_statement_question(AR, AR_OPTS)
         self.assertEqual(choose_option(sq, {"A": True, "R": True}, explains=False), "B")
         self.assertEqual(choose_option(sq, {"A": True, "R": True}, explains=True), "A")
-        self.assertIsNone(choose_option(sq, {"A": True, "R": True}, explains=None))
+        self.assertIsNone(choose_option(sq, {"A": True, "R": True}, explains=None))  # A or B
         self.assertEqual(choose_option(sq, {"A": True, "R": False}), "C")
 
     def test_option_statements_pick_the_single_false_one(self):
         opts = {"A": "One true statement.", "B": "Two true statement.", "C": "Three false statement.", "D": "Four true statement."}
         sq = parse_statement_question("Which of the following statements is incorrect?", opts)
-        self.assertEqual(choose_option(sq, {"1": True, "2": True, "3": False, "4": True}), "C")
-        self.assertIsNone(choose_option(sq, {"1": True, "2": False, "3": False, "4": True}))
+        self.assertEqual([lab for lab, _ in sq.statements], ["S1", "S2", "S3", "S4"])
+        self.assertEqual(choose_option(sq, {"S1": True, "S2": True, "S3": False, "S4": True}), "C")
+        self.assertIsNone(choose_option(sq, {"S1": True, "S2": False, "S3": False, "S4": True}))
+
+    def test_option_statements_with_undecided_options(self):
+        opts = {"A": "First option statement here.", "B": "Second option statement here.",
+                "C": "Third option statement here.", "D": "Fourth option statement here."}
+        sq = parse_statement_question("Which of the following statements is correct?", opts)
+        # Real run (NEET 2022 Ph2 q129): option 2 confirmed correct, 3 incorrect, 1 and 4 undecided.
+        self.assertEqual(choose_option(sq, {"S1": None, "S2": True, "S3": False, "S4": None}), "B")
+        # Three ruled out, one undecided: the undecided one is the only possible answer.
+        self.assertEqual(choose_option(sq, {"S1": False, "S2": False, "S3": None, "S4": False}), "C")
+        # Two undecided and none confirmed: refuse.
+        self.assertIsNone(choose_option(sq, {"S1": False, "S2": None, "S3": None, "S4": False}))
 
 
 class AnswerStatementsTests(unittest.TestCase):
@@ -141,6 +174,27 @@ class AnswerStatementsTests(unittest.TestCase):
         res = answer_statements(llm, sq, [chunk(1), chunk(2)])
         self.assertFalse(res.covered)
         self.assertEqual(res.warning, "statement_check_undecided")
+
+    def test_statement_labels_never_look_like_passage_numbers(self):
+        opts = {"A": "First option statement here.", "B": "Second option statement here.",
+                "C": "Third option statement here.", "D": "Fourth option statement here."}
+        sq = parse_statement_question("Which of the following statements is correct?", opts)
+        llm = FakeLLM(judgements(("S1", "false", 1), ("S2", "true", 2), ("S3", "false", 1), ("S4", "false", 2)))
+        res = answer_statements(llm, sq, [chunk(1), chunk(2)])
+        self.assertEqual(res.selected_option, "B")
+        user = llm.calls[0]["messages"][1]["content"]
+        statements_part = user.split("Judge each of these statements:")[1]
+        self.assertNotIn("[1]", statements_part)
+        self.assertIn("Statement S2: Second option statement here.", statements_part)
+        self.assertIn("Option 2: correct [2]", res.answer)
+
+    def test_partial_answer_is_marked_as_elimination(self):
+        sq = parse_statement_question(LABELLED, LABELLED_OPTS)
+        llm = FakeLLM(judgements(("A", "true", 1), ("B", "not_covered", None), ("C", "true", 1),
+                                 ("D", "true", 2), ("E", "not_covered", None)))
+        res = answer_statements(llm, sq, [chunk(1), chunk(2)])
+        self.assertEqual((res.selected_option, res.warning), ("C", "statement_check_by_elimination"))
+        self.assertIn("Chosen by elimination", res.answer)
 
     def test_bad_json_twice_refuses(self):
         sq = parse_statement_question(TWO, TWO_OPTS)
