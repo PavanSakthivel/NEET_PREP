@@ -473,8 +473,9 @@ def judge_statements(
     seed: int | None = None,
 ) -> tuple[dict[str, bool | None], dict[str, int | None], bool | None, str, bool]:
     """One schema-constrained call (plus one retry on bad JSON). Returns (verdicts, cited
-    passage per statement, R-explains-A, raw reply, parsed_ok). A true/false verdict without a
-    valid passage number is downgraded to not decided."""
+    passage per statement, R-explains-A, raw reply, parsed_ok). A true/false verdict needs a
+    valid passage number: if some come back without one, one repair request asks for them;
+    any still uncited stay not decided."""
     messages = [
         {"role": "system", "content": _judge_prompt(sq)},
         {
@@ -503,14 +504,46 @@ def judge_statements(
     if payload is None:
         return verdicts, cites, explains, raw, False
     labels = [lab for lab, _ in sq.statements]
-    for j in payload.judgements:
-        lab = normalise_label(j.label, labels)
-        if lab is None or j.verdict == "not_covered":
-            continue
-        if not isinstance(j.passage, int) or not 1 <= j.passage <= len(passages):
-            continue
-        verdicts[lab] = j.verdict == "true"
-        cites[lab] = j.passage
+
+    def take(p: _JudgePayload) -> list[str]:
+        """Record cited verdicts; return labels judged true/false but WITHOUT a valid passage."""
+        uncited = []
+        for j in p.judgements:
+            lab = normalise_label(j.label, labels)
+            if lab is None or j.verdict == "not_covered" or verdicts[lab] is not None:
+                continue
+            if isinstance(j.passage, int) and 1 <= j.passage <= len(passages):
+                verdicts[lab] = j.verdict == "true"
+                cites[lab] = j.passage
+            else:
+                uncited.append(lab)
+        return uncited
+
+    uncited = take(payload)
+    if uncited:
+        # One repair request, like Track A's option repair: the model often decides a statement
+        # but leaves "passage" null. A verdict is only used once a passage backs it.
+        names = ", ".join(uncited)
+        repair_msgs = messages + [
+            {"role": "assistant", "content": raw},
+            {
+                "role": "user",
+                "content": (
+                    f"For {names} you gave a verdict but no passage number. Reply with the same "
+                    "JSON, and for each of these give the number of the passage ([1], [2], ...) "
+                    'that decides it, or set its verdict to "not_covered" if no passage does.'
+                ),
+            },
+        ]
+        repaired_raw = client.chat(
+            repair_msgs, json_mode=True, temperature=temperature, json_schema=schema, **extra
+        )
+        try:
+            repaired = _JudgePayload.model_validate(_extract_json_object(repaired_raw))
+            take(repaired)
+            raw = f"{raw} || repair: {repaired_raw}"
+        except (json.JSONDecodeError, ValidationError, ValueError):
+            raw = f"{raw} || repair (unparseable): {repaired_raw}"
     if sq.kind == "assertion_reason":
         explains = {"yes": True, "no": False}.get(payload.reason_explains_assertion)
     return verdicts, cites, explains, raw, True

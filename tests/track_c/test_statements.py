@@ -245,6 +245,35 @@ class AnswerStatementsTests(unittest.TestCase):
         self.assertFalse(res.valid_json)
         self.assertTrue(res.warning.startswith("statement_check_bad_json"))
 
+    def test_uncited_verdicts_get_one_repair_request(self):
+        # Real run (NEET 2022 Ph2 q129): verdicts given with "passage": null.
+        opts = {"A": "Vessel B weighs twice that of A.", "B": "Pressure on the base of A and B is same.",
+                "C": "Pressure on the base of A and B is not same.", "D": "Both vessels A and B weigh the same."}
+        sq = parse_statement_question("Then the correct statement among the following is :", opts)
+        first = judgements(("S1", "not_covered", None), ("S2", "true", None), ("S3", "false", None), ("S4", "false", None))
+        second = judgements(("S1", "not_covered", None), ("S2", "true", 2), ("S3", "false", 2), ("S4", "false", None))
+        llm = FakeLLM(first, second)
+        res = answer_statements(llm, sq, [chunk(1), chunk(2)])
+        self.assertEqual(len(llm.calls), 2)
+        self.assertIn("S2, S3, S4", llm.calls[1]["messages"][-1]["content"])
+        self.assertEqual(res.selected_option, "B")  # S2 true and cited; others ruled out or open
+        self.assertEqual(res.warning, "statement_check_by_elimination")
+
+    def test_still_uncited_after_repair_stays_undecided(self):
+        sq = parse_statement_question(TWO, TWO_OPTS)
+        reply = judgements(("I", "true", None), ("II", "false", None))
+        llm = FakeLLM(reply, reply)
+        res = answer_statements(llm, sq, [chunk(1)])
+        self.assertFalse(res.covered)
+        self.assertEqual(len(llm.calls), 2)
+        self.assertIn("repair:", res.warning)
+
+    def test_cited_verdicts_need_no_repair(self):
+        sq = parse_statement_question(TWO, TWO_OPTS)
+        llm = FakeLLM(judgements(("I", "true", 1), ("II", "false", 1)))
+        answer_statements(llm, sq, [chunk(1)])
+        self.assertEqual(len(llm.calls), 1)
+
     def test_loose_labels_are_accepted(self):
         sq = parse_statement_question(TWO, TWO_OPTS)
         llm = FakeLLM(judgements(("Statement I", "true", 1), ("(II)", "false", 1)))
