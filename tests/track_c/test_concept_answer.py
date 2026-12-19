@@ -43,9 +43,37 @@ class DirectLookupTests(unittest.TestCase):
         opts = {"A": "Reimer-Tiemann reaction", "B": "Carbylamine reaction", "C": "Etard reaction", "D": "Wurtz reaction"}
         self.assertIsNone(direct_lookup(q, opts, self.table))
 
+    def test_unknown_option_blocks_name_lookup(self):
+        # CHCl3 fits Reimer-Tiemann (an option) and carbylamine (named differently, not known).
+        q = "Reaction of a primary amine with CHCl3 and alcoholic KOH is known as"
+        opts = {"A": "Reimer-Tiemann reaction", "B": "Gabriel synthesis", "C": "Hoffmann bromamide degradation",
+                "D": "Hofmann isonitrile synthesis"}
+        self.assertIsNone(direct_lookup(q, opts, self.table))
+
+    def test_bare_hcl_does_not_match_clemmensen_reagents(self):
+        q = "Which reagent is used in Clemmensen reduction?"
+        opts = {"A": "HCl", "B": "Amalgamated zinc and concentrated hydrochloric acid", "C": "LiAlH4", "D": "PCC"}
+        self.assertIsNone(direct_lookup(q, opts, self.table))
+
     def test_compound_product_detection(self):
-        self.assertTrue(is_compound_product_question("What is the major product when propene reacts with HBr?"))
-        self.assertFalse(is_compound_product_question("Which reagent is used in Etard reaction?"))
+        yes = [
+            "What is the major product when propene reacts with HBr?",
+            "What is the major product when phenol reacts with bromine water?",
+            "Acetophenone on treatment with Zn-Hg/HCl gives",
+            "2-methylpropan-2-ol with HCl forms",
+            "CH3CHO with dilute NaOH gives",
+        ]
+        no = [
+            "Which reagent is used in Etard reaction?",
+            "A block sliding down an inclined plane gives",
+            "The compound that gives a positive carbylamine test is",
+            "Clemmensen reduction of ketones gives",
+            "Which method forms ethers?",
+        ]
+        for q in yes:
+            self.assertTrue(is_compound_product_question(q), q)
+        for q in no:
+            self.assertFalse(is_compound_product_question(q), q)
 
 
 class AnswerConceptTests(unittest.TestCase):
@@ -85,6 +113,23 @@ class AnswerConceptTests(unittest.TestCase):
                              retriever=retriever_of([chunk(1)]), table=self.table)
         self.assertEqual(res.label, "ai_unverified")
         self.assertIn("not been verified", res.warning)
+
+    def test_physics_answers_are_never_labelled_as_compound_predictions(self):
+        q = "A body moving down an inclined plane of ethanol-coated glass gives which motion?"
+        llm = FakeLLM(answer_json(option=None))
+        res = answer_concept(None, q, route=self._route(q, subject="physics"), llm=llm,
+                             retriever=retriever_of([chunk(1, "physics")]), table=self.table)
+        self.assertEqual(res.label, "ai_assisted")
+
+    def test_mode_reaches_the_statement_handler(self):
+        q = ("Given below are two statements: Statement I : Lucas test distinguishes alcohols. "
+             "Statement II : Tertiary alcohols react slowest. In the light of the above statements choose")
+        opts = {"A": "Both Statement I and Statement II are correct", "B": "Both Statement I and Statement II are incorrect",
+                "C": "Statement I is correct but Statement II is incorrect", "D": "Statement I is incorrect but Statement II is correct"}
+        llm = FakeLLM(judgements(("I", "true", 1), ("II", "false", 1)))
+        res = answer_concept(None, q, route=self._route(q, opts), options=opts, mode="crunch", llm=llm,
+                             retriever=retriever_of([chunk(1)]), table=self.table)
+        self.assertEqual((res.selected_option, res.mode), ("C", "crunch"))
 
     def test_statement_question_goes_to_statement_handler(self):
         q = ("Given below are two statements: Statement I : In Lucas test, tertiary alcohols give turbidity immediately. "

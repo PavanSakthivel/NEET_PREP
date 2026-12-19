@@ -3,7 +3,13 @@ from __future__ import annotations
 
 import unittest
 
-from app.tracks.statements import answer_statements, choose_option, parse_statement_question
+from app.tracks.statements import (
+    _asks_for_false,
+    answer_statements,
+    choose_option,
+    normalise_label,
+    parse_statement_question,
+)
 
 from .helpers import FakeLLM, chunk, judgements
 
@@ -68,6 +74,18 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(sq.kind, "assertion_reason")
         self.assertEqual(sq.option_explains, {"A": True, "B": False, "C": None, "D": None})
 
+    def test_assertion_reason_with_full_words_in_options(self):
+        opts = {
+            "A": "Both Assertion (A) and Reason (R) are true and Reason (R) is the correct explanation of Assertion (A).",
+            "B": "Both Assertion (A) and Reason (R) are true but Reason (R) is not the correct explanation of Assertion (A).",
+            "C": "Assertion (A) is true but Reason (R) is false.",
+            "D": "Assertion (A) is false but Reason (R) is true.",
+        }
+        sq = parse_statement_question(AR, opts)
+        self.assertIsNotNone(sq)
+        self.assertEqual(sq.option_truths["C"], {"A": True, "R": False})
+        self.assertEqual(sq.option_explains["B"], False)
+
     def test_count_question(self):
         stem = "A. Statement one here. B. Statement two here. C. Statement three here. How many of the above statements are correct?"
         sq = parse_statement_question(stem, {"A": "One", "B": "Two", "C": "Three", "D": "Zero"})
@@ -88,6 +106,29 @@ class ParseTests(unittest.TestCase):
                 "Choose the correct answer from the options given below.")
         sq = parse_statement_question(stem, {"A": "A and B only", "B": "B and C only", "C": "A and C only", "D": "A, B and C"})
         self.assertEqual(sq.option_truths["B"], {"A": False, "B": True, "C": True})
+
+    def test_count_question_asking_for_incorrect_ones(self):
+        stem = "A. One here. B. Two here. C. Three here. How many of the above statements are incorrect?"
+        sq = parse_statement_question(stem, {"A": "One", "B": "Two", "C": "Three", "D": "Zero"})
+        self.assertFalse(sq.polarity)
+        self.assertEqual(choose_option(sq, {"A": True, "B": False, "C": True}), "A")  # one incorrect
+
+    def test_asks_for_false_reads_the_instruction_not_conditions(self):
+        self.assertTrue(_asks_for_false(
+            "Which of the following is NOT true about conductors? Choose the correct answer from the options given below:"))
+        self.assertTrue(_asks_for_false("Identify the incorrect statements. Choose the correct answer from the options below"))
+        self.assertTrue(_asks_for_false("All of the following are correct except"))
+        self.assertFalse(_asks_for_false("Which of the following statements is true when T is not constant?"))
+        self.assertFalse(_asks_for_false("Select the correct statements. Choose the correct answer from the options given below:"))
+
+    def test_normalise_label(self):
+        labels = ["S1", "S2", "S3", "S4"]
+        for raw in ("S2", "s2", "S 2", "2", "(2)", "Statement S2", "Statement 2", 2):
+            self.assertEqual(normalise_label(raw, labels), "S2", raw)
+        self.assertEqual(normalise_label("(c)", ["a", "b", "c"]), "c")
+        self.assertEqual(normalise_label("Assertion", ["A", "R"]), "A")
+        self.assertEqual(normalise_label("Statement II", ["I", "II"]), "II")
+        self.assertIsNone(normalise_label("7", labels))
 
     def test_unparseable_options_mean_not_handled(self):
         self.assertIsNone(parse_statement_question(TWO, {**TWO_OPTS, "D": "Cannot be determined"}))
@@ -173,7 +214,7 @@ class AnswerStatementsTests(unittest.TestCase):
         llm = FakeLLM(judgements(("I", "true", 1), ("II", "false", 9)))
         res = answer_statements(llm, sq, [chunk(1), chunk(2)])
         self.assertFalse(res.covered)
-        self.assertEqual(res.warning, "statement_check_undecided")
+        self.assertTrue(res.warning.startswith("statement_check_undecided"))
 
     def test_statement_labels_never_look_like_passage_numbers(self):
         opts = {"A": "First option statement here.", "B": "Second option statement here.",
@@ -196,11 +237,26 @@ class AnswerStatementsTests(unittest.TestCase):
         self.assertEqual((res.selected_option, res.warning), ("C", "statement_check_by_elimination"))
         self.assertIn("Chosen by elimination", res.answer)
 
-    def test_bad_json_twice_refuses(self):
+    def test_bad_json_twice_is_an_error_not_an_abstention(self):
         sq = parse_statement_question(TWO, TWO_OPTS)
         res = answer_statements(FakeLLM("not json"), sq, [chunk(1)])
         self.assertFalse(res.covered)
         self.assertIsNone(res.selected_option)
+        self.assertFalse(res.valid_json)
+        self.assertTrue(res.warning.startswith("statement_check_bad_json"))
+
+    def test_loose_labels_are_accepted(self):
+        sq = parse_statement_question(TWO, TWO_OPTS)
+        llm = FakeLLM(judgements(("Statement I", "true", 1), ("(II)", "false", 1)))
+        self.assertEqual(answer_statements(llm, sq, [chunk(1)]).selected_option, "C")
+
+    def test_undecided_result_keeps_the_raw_reply_and_mode(self):
+        sq = parse_statement_question(TWO, TWO_OPTS)
+        llm = FakeLLM(judgements(("I", "not_covered", None), ("II", "not_covered", None)))
+        res = answer_statements(llm, sq, [chunk(1)], mode="crunch")
+        self.assertIn("raw:", res.warning)
+        self.assertIn("not_covered", res.warning)
+        self.assertEqual(res.mode, "crunch")
 
 
 if __name__ == "__main__":

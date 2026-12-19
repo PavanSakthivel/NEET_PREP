@@ -45,6 +45,16 @@ class TableTests(unittest.TestCase):
         ids = [r.id for r in self.table.mentioned_in("Kolbe electrolysis of sodium acetate")]
         self.assertEqual(ids, ["kolbe_electrolysis"])
 
+    def test_typographic_apostrophes(self):
+        self.assertEqual(name_key("Baeyer’s reagent"), name_key("Baeyer's reagent"))
+        self.assertEqual([r.id for r in self.table.mentioned_in("Grignard’s reagent is")], ["grignard_reagent"])
+
+    def test_second_reaction_found_even_if_misspelled(self):
+        ids = [r.id for r in self.table.mentioned_in("Compare Aldol reaction and Reimer Tieman reaction")]
+        self.assertEqual(ids, ["aldol", "reimer_tiemann"])
+        ids = [r.id for r in self.table.mentioned_in("Compare Lucas test and Baeyer’s reagent")]
+        self.assertEqual(ids, ["lucas_test", "baeyer_reagent"])
+
     def test_mentioned_in_catches_misspellings(self):
         self.assertEqual([r.id for r in self.table.mentioned_in("Reimer Tieman reaction gives")], ["reimer_tiemann"])
 

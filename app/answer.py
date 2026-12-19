@@ -9,7 +9,7 @@ marked track="B". When Track B's router lands, replace that branch.
 """
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from app.router import route_question
 from app.services.llm import LLMClient, OllamaClient
@@ -30,6 +30,7 @@ def answer(
     llm: LLMClient | None = None,
     retriever: Callable[..., list[dict]] | None = None,
     table: ReactionTable | None = None,
+    reasoning: bool = False,
     temperature: float = 0.0,
     seed: int | None = None,
 ) -> AnswerResult:
@@ -40,11 +41,12 @@ def answer(
     if route.track == "C":
         return answer_concept(
             conn, question, route=route, options=options, subject=subject, mode=mode, k=k,
-            llm=client, retriever=retriever, table=table, temperature=temperature, seed=seed,
+            llm=client, retriever=retriever, table=table, reasoning=reasoning,
+            temperature=temperature, seed=seed,
         )
     result = recall.answer_question(
         conn, question, options=options, subject=subject, mode=mode, k=k, llm=client,
-        retriever=retriever, temperature=temperature, seed=seed,
+        retriever=retriever, reasoning=reasoning, temperature=temperature, seed=seed,
     )
     result.track = route.track
     return result

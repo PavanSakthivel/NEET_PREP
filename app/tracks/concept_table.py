@@ -83,10 +83,13 @@ def squash(text: str) -> str:
 def name_key(text: str) -> str:
     """Canonical key for a reaction name or alias: case, accents, apostrophes, hyphens and
     generic words (reaction, test, reagent...) are ignored."""
+    # Typographic apostrophes (common in PDF text) must become ASCII BEFORE the ASCII fold,
+    # which would otherwise delete them and turn "Baeyer’s" into "baeyers".
+    text = re.sub(r"[’‘`´ʼ′]", "'", text)
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
     # Possessives: Tollens' / Tollen's / Fehling's -> tollen, fehling (plain "Tollens" is
     # also an alias, and the fuzzy fallback covers the rest).
-    text = re.sub(r"(\w)s?['’`]s?(?!\w)", r"\1", text)
+    text = re.sub(r"(\w)s?'s?(?!\w)", r"\1", text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
     words = [w for w in text.split() if w not in _GENERIC]
     return " ".join(words)
@@ -144,14 +147,20 @@ class ReactionTable:
             kw = key.split()
             n = len(kw)
             spans += [(i, i + n, rid) for i in range(len(words) - n + 1) if words[i : i + n] == kw]
-        if not spans:
-            for key, rid in self._keys.items():
-                if len(key) < 6:  # short aliases (PCC, HVZ) must match exactly
+        # Fuzzy pass for misspellings, only over words no exact match has claimed, so
+        # "Compare Aldol and Reimer Tieman" finds both reactions.
+        covered = {i for a, b, _ in spans for i in range(a, b)}
+        found_ids = {rid for _, _, rid in spans}
+        for key, rid in self._keys.items():
+            if len(key) < 6 or rid in found_ids:  # short aliases (PCC, HVZ) must match exactly
+                continue
+            n = len(key.split())
+            for i in range(len(words) - n + 1):
+                if covered & set(range(i, i + n)):
                     continue
-                n = len(key.split())
-                for i in range(len(words) - n + 1):
-                    if fuzz.ratio(key, " ".join(words[i : i + n])) >= min_score:
-                        spans.append((i, i + n, rid))
+                if fuzz.ratio(key, " ".join(words[i : i + n])) >= min_score:
+                    spans.append((i, i + n, rid))
+                    break
         kept = [
             s
             for s in spans
@@ -190,7 +199,7 @@ def is_strong_cue(cue: str) -> bool:
 
 @lru_cache(maxsize=512)
 def cue_regex(cue: str) -> re.Pattern:
-    flags = 0 if any(c.isupper() for c in cue) else re.I
+    flags = 0 if any(c.isupper() for c in cue) else re.IGNORECASE
     body = r"\s*".join(re.escape(part) for part in cue.split())
     return re.compile(rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])", flags)
 

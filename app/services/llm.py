@@ -160,6 +160,9 @@ class OpenAICompatClient:
         )
         self.max_retries = max_retries
         self._last_call = 0.0
+        # response_format types this provider rejected (HTTP 400): not retried on later calls,
+        # so a provider without json_schema support does not cost an extra request each time.
+        self._rejected_formats: set[str] = set()
         if not self.model:
             raise LLMError("Set VERIFIER_MODEL in .env (see .env.example).")
         if not self.api_key:
@@ -197,12 +200,14 @@ class OpenAICompatClient:
             formats.append({"type": "json_object"})
         formats.append(None)
         last = ""
+        formats = [f for f in formats if f is None or f["type"] not in self._rejected_formats]
         for fmt in formats:  # providers differ in which response_format they accept
             payload = dict(body)
             if fmt is not None:
                 payload["response_format"] = fmt
             resp = self._post(payload)
             if resp.status_code == 400 and fmt is not None:
+                self._rejected_formats.add(fmt["type"])
                 last = resp.text[:200]
                 continue
             try:

@@ -10,7 +10,7 @@ import httpx
 from app.services import llm as llm_mod
 from app.services.llm import LLMError, OpenAICompatClient
 from app.tracks.concept_bank import (
-    _Draft,  # noqa: PLC2701 (testing the draft checks directly)
+    _Draft,
     draft_problems,
     generate_from_chunk,
     is_proper_name,
@@ -70,9 +70,15 @@ class TableQuestionTests(unittest.TestCase):
 
     def test_names_are_proper_and_stem_does_not_give_away_the_answer(self):
         for q in (x for x in self.qs if x.template == "name_the_reaction"):
-            self.assertTrue(all(is_proper_name(self.table.by_name(o) or self.table.get(q.table_row))
-                                for o in q.options.values()))
+            for option in q.options.values():
+                row = self.table.by_name(option)
+                self.assertIsNotNone(row, option)
+                self.assertTrue(is_proper_name(row), option)
             self.assertNotIn(squash(q.options[q.answer]), squash(q.question))
+
+    def test_every_template_is_about_a_proper_name(self):
+        for q in self.qs:
+            self.assertTrue(is_proper_name(self.table.get(q.table_row)), q.question)
 
     def test_unreviewed_rows_give_unverified_questions(self):
         self.assertTrue(all(q.trust == "unverified" for q in self.qs))  # no row reviewed yet
@@ -126,6 +132,9 @@ class ChunkQuestionTests(unittest.TestCase):
         self.assertIn("uses all/none of the above", draft_problems(d, PASSAGE))
         d = _Draft.model_validate({**GOOD_DRAFT, "options": ["x", "x", "y", "z"]})
         self.assertIn("options are not distinct", draft_problems(d, PASSAGE))
+        d = _Draft.model_validate({**GOOD_DRAFT, "question": "What is the major product when propene reacts with HBr?",
+                                   "options": ["1-bromopropane", "2-bromopropane", "propane", "propanol"]})
+        self.assertIn("asks for the product of a specific compound (out of scope)", draft_problems(d, PASSAGE))
         d = _Draft.model_validate({**GOOD_DRAFT, "question": "Calculate the molarity of 2 mol solute in 500 mL",
                                    "options": ["2 M", "4 M", "1 M", "0.5 M"]})
         self.assertIn("numerical question (belongs to Track B)", draft_problems(d, PASSAGE))
@@ -174,6 +183,13 @@ class OpenAICompatClientTests(unittest.TestCase):
         c.max_retries = 1
         with self.assertRaises(LLMError):
             c.chat([{"role": "user", "content": "hi"}])
+
+    def test_rejected_format_is_not_retried_on_later_calls(self):
+        c = self._client(lambda req, n: httpx.Response(400, text="no schema")
+                         if "json_schema" in json.dumps(json.loads(req.content)) else self.ok("{}"))
+        c.chat([{"role": "user", "content": "a"}], json_schema={"type": "object"})
+        c.chat([{"role": "user", "content": "b"}], json_schema={"type": "object"})
+        self.assertEqual(len(self.requests), 3)  # schema rejected once, then json_object twice
 
     def test_requires_key_and_model(self):
         with self.assertRaises(LLMError):

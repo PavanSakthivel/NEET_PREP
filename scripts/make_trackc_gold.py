@@ -11,6 +11,9 @@ no gaps where a formula image was, and no reaction scheme or figure the text dep
 
 Output: data/eval/trackc_gold.csv (same id format as pyq_gold.csv). Rows start with
 answer_ok=y; set answer_ok=n for any row whose text lost something the answer depends on.
+The committed file was reviewed by hand (three rows set to answer_ok=n on 2026-12-19: a
+missing equation, a leaked page footer, a lens-power numerical). Rebuilding picks a different
+physics sample, so compare eval runs only on the same file.
 The split column alternates dev/test by a hash of the id, so it is stable across rebuilds.
 
     uv run python scripts/make_trackc_gold.py
@@ -21,7 +24,6 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
-import random
 import re
 import sys
 from collections import defaultdict
@@ -45,14 +47,19 @@ NEEDS_FIGURE = re.compile(
     r"compound|structure|scheme|figure|graph|diagram|circuit)s?\b|reaction sequence|"
     r"\bidentify (?:A|X|Y|Z|the compound)\b|\bmatch (?:the )?list|\blist-i\b|\bcolumn\b|"
     r"\bas shown\b|\bshown (?:in|below)\b|\bgiven (?:electrical )?network\b|\bfollowing table\b",
-    re.I,
+    re.IGNORECASE,
 )
 # A symbol or number that was an image left a visible gap: "into -type", "B. -rays",
 # "from the levels to the level", empty list items "D. E.".
 LOST_SYMBOL = re.compile(
-    r"(?:^|\s)-(?:type|rays?|particles?)\b|\bthe levels? to the levels?\b|\b[A-E]\.\s+[A-E]\.\s",
-    re.I,
+    r"(?:^|\s)-(?:type|rays?|particles?)\b|\bthe levels? to the levels?\b|\b[A-E]\.\s+[A-E]\.\s"
+    r"|\b(?:described|given|represented) by (?:is|are|as)\b",
+    re.IGNORECASE,
 )
+# The paper's page footer leaked into an option ("Out of syllabus 28 questions These ...").
+FOOTER_LEAK = re.compile(r"out of syllabus|questions are on topics|no longer in the current syllabus", re.IGNORECASE)
+# A numeric answer with a sign or unit that make_pyq_gold's NUMERIC_OPT_RE misses ("+5 D").
+SIGNED_NUMBER = re.compile(r"^[+\-−]?\s*\d[\d.]*\s*[A-Za-zΩµ°%/^-]{0,6}$")
 MATCHING_OPTION = re.compile(r"^[PQRSA-D]\s*-\s*[IV]+\b")
 # Checked by hand on 2026-12-19: the statements these questions refer to were images.
 MANUAL_EXCLUDE = {"pyq2016-neet2016phase1-q95", "pyq2021-neet2021-q137"}
@@ -72,7 +79,9 @@ def readable(q: dict) -> bool:
     opts = [q["options"][k] for k in "ABCD"]
     if any(len(o.strip()) < 1 for o in opts) or len({o.lower() for o in opts}) < 4:
         return False
-    if sum(bool(NUMERIC_OPT_RE.match(o)) for o in opts) >= 3:
+    if sum(bool(NUMERIC_OPT_RE.match(o) or SIGNED_NUMBER.match(o.strip())) for o in opts) >= 3:
+        return False  # numerical: Track B
+    if any(FOOTER_LEAK.search(o) for o in opts) or FOOTER_LEAK.search(q["stem"]):
         return False
     if NEEDS_FIGURE.search(q["stem"]) or LOST_SYMBOL.search(q["stem"]):
         return False
@@ -127,10 +136,15 @@ def main() -> None:
             elif q["subject"] == "physics" and route.track == "C" and usable(q):
                 physics[year].append({**row, "stratum": "physics_conceptual"})
 
-    rng = random.Random(args.seed)
+    # Order each year's pool by a hash of the question id (not a shuffled list), so a filter
+    # that drops one question does not reshuffle which other questions are picked.
     picked: list[dict] = []
     years = sorted(physics)
-    pools = {y: rng.sample(physics[y], len(physics[y])) for y in years}
+    pools = {
+        y: sorted(physics[y], key=lambda r: hashlib.sha1(f"{args.seed}:{r['id']}".encode()).hexdigest(),
+                  reverse=True)
+        for y in years
+    }
     while len(picked) < args.physics and any(pools.values()):
         for y in years:
             if pools[y] and len(picked) < args.physics:

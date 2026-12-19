@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable
 
 from app.router import Route
 from app.services.llm import LLMClient, OllamaClient
@@ -41,16 +41,28 @@ UNVERIFIED_PREDICTION_WARNING = (
 _NAME_ASK = re.compile(
     r"\b(?:is|are) (?:called|known as|termed|named|referred to as)\b|\bname of the reaction\b|"
     r"\bwhich (?:named )?reaction\b|\bthe reaction is\b|\bis an example of\b|\bknown as\b",
-    re.I,
+    re.IGNORECASE,
 )
 _REAGENT_ASK = re.compile(
-    r"\breagents?\b|\bcatalyst\b|\bused in\b|\brequired (?:for|in)\b|\bconditions?\b", re.I
+    r"\breagents?\b|\bcatalyst\b|\bused in\b|\brequired (?:for|in)\b|\bconditions?\b", re.IGNORECASE
 )
-_NEGATION = re.compile(r"\b(?:not|except|incorrect|false|wrong|cannot|never)\b", re.I)
-_PRODUCT_ASK = re.compile(r"\b(?:major |main |final |organic )?products?\b|\bcompound [A-Z]\b|\bgives\b", re.I)
-_SPECIFIC_COMPOUND = re.compile(
-    r"\b(?:C\d*H\d+|CH3|C2H5|C6H5|CH2|COOH|CHO|NH2|OH)\b|"
-    r"\b\w+(?:anol|anal|anone|ene|yne|ane|oic acid|amine|amide|nitrile|benzene|phenol|aniline|toluene)\b",
+_NEGATION = re.compile(r"\b(?:not|except|incorrect|false|wrong|cannot|never)\b", re.IGNORECASE)
+_PRODUCT_ASK = re.compile(
+    r"\b(?:major |main |final |organic )?products?\b|\bcompound [A-Z]\b|\bgives\b|\bforms?\b",
+    re.IGNORECASE,
+)
+# A specific compound: a condensed formula, or a name built on a carbon-count / parent stem
+# (propene, 2-methylpropan-2-ol, ethanal, butan-2-one, acetophenone, phenol, aniline...).
+# Class words such as "alkene", "carbylamine" or "plane" do not match.
+_FORMULA = re.compile(r"\b(?:C\d*H\d+\w*|CH3\w*|C2H5\w*|C6H5\w*|\w*COOH|\w*CHO)\b")
+_COMPOUND_NAME = re.compile(
+    r"(?<![A-Za-z])(?:\d+(?:,\d+)*-)?(?:(?:di|tri|tetra)?(?:methyl|ethyl|propyl|chloro|bromo|"
+    r"iodo|nitro|amino|hydroxy|cyclo)-?)*"
+    r"(?:meth|eth|prop|but|pent|hex|hept|oct|non|dec)(?:-\d+(?:,\d+)*-)?(?:an|en|yn)[a-z0-9,-]*"
+    r"|\b(?:benzene|benzaldehyde|benzoic|benzyl\w*|phenol|aniline|toluene|acetophenone|acetone|"
+    r"acetaldehyde|acetic|formaldehyde|formic|cyclohex\w+|nitrobenzene|chlorobenzene|anisole|"
+    r"cumene|chloroform|glucose)\b",
+    re.IGNORECASE,
 )
 
 
@@ -96,7 +108,9 @@ def _option_has_reagent(row: Reaction, option: str) -> bool:
         return True
     for reagent in row.reagents:
         core = squash(re.sub(r"\(.*?\)", "", reagent))
-        if len(core) >= 3 and (core in opt or (len(opt) >= 3 and opt in core)):
+        # Only "the reagent appears in the option". The reverse ("the option appears in the
+        # reagent") let a bare "HCl" match "conc. HCl" of Clemmensen.
+        if len(core) >= 3 and core in opt:
             return True
     return False
 
@@ -113,7 +127,14 @@ def direct_lookup(
     # "Name the reaction": options are reaction names, stem cues identify exactly one of them.
     option_rows = {k: _option_row(table, options[k]) for k in LETTERS}
     named = {k: r for k, r in option_rows.items() if r is not None}
-    if len(named) >= 3 and len({r.id for r in named.values()}) == len(named) and _NAME_ASK.search(question):
+    # Every option must be a known, distinct row, and the stem must point to exactly one of
+    # them. With an unknown option (e.g. "Hofmann isonitrile synthesis") the real answer could
+    # be that option while a cue such as CHCl3 also fits a known one (Reimer-Tiemann).
+    if (
+        len(named) == 4
+        and len({r.id for r in named.values()}) == 4
+        and _NAME_ASK.search(question)
+    ):
         stem_ids = {r.id for r in table.cue_matches(question)} | {
             r.id for r in table.mentioned_in(question)
         }
@@ -132,7 +153,14 @@ def direct_lookup(
 
 
 def is_compound_product_question(question: str) -> bool:
-    return bool(_PRODUCT_ASK.search(question) and _SPECIFIC_COMPOUND.search(question))
+    """A chemistry question asking what a specific compound gives ("major product when propene
+    reacts with HBr"), as opposed to a reaction or class ("Clemmensen reduction of ketones")."""
+    if not _PRODUCT_ASK.search(question):
+        return False
+    if _FORMULA.search(question):
+        return True
+    text = re.sub(r"\bbenzene ring\b", " ", question, flags=re.IGNORECASE)
+    return bool(_COMPOUND_NAME.search(text))
 
 
 def answer_concept(
@@ -147,6 +175,7 @@ def answer_concept(
     llm: LLMClient | None = None,
     retriever: Callable[..., list[dict]] | None = None,
     table: ReactionTable | None = None,
+    reasoning: bool = False,
     temperature: float = 0.0,
     seed: int | None = None,
 ) -> AnswerResult:
@@ -203,7 +232,7 @@ def answer_concept(
                 mode=mode, model=client.model, track="C", warning="No NCERT passages retrieved.",
             )
         return answer_statements(
-            client, sq, passages, track="C", search_query=search_query,
+            client, sq, passages, track="C", mode=mode, search_query=search_query,
             temperature=temperature, seed=seed,
         )
 
@@ -217,12 +246,13 @@ def answer_concept(
         k=k,
         llm=client,
         retriever=retriever,
+        reasoning=reasoning,
         temperature=temperature,
         seed=seed,
         extra_passages=extra,
     )
     result.track = "C"
-    if is_compound_product_question(question):
+    if route.reason != "physics_conceptual" and is_compound_product_question(question):
         result.label = "ai_unverified"
         result.warning = (
             f"{result.warning} | {UNVERIFIED_PREDICTION_WARNING}"

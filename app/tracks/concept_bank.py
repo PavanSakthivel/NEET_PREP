@@ -30,6 +30,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from app.services.llm import LLMClient
+from app.tracks.concept import is_compound_product_question
 from app.tracks.concept_table import Reaction, ReactionTable, name_key, squash
 from app.tracks.numerical import is_numerical_question
 from app.tracks.recall import LETTERS, _extract_json_object
@@ -196,7 +197,9 @@ def table_questions(table: ReactionTable, seed: int = 0) -> list[GeneratedMCQ]:
                 lambda r: r.name,
                 lambda r, row=row: is_proper_name(r) and r.kind == row.kind,
             ))
-        if row.kind in {"reaction", "test", "process"}:
+        # Descriptive names make clumsy stems ("In Phenol with zinc dust, what is obtained
+        # from phenol?"), so reagent/outcome questions are only asked about proper names.
+        if row.kind in {"reaction", "test", "process"} and is_proper_name(row):
             templates += [
                 ("which_reagent", f"Which reagents are used in {row.name}?", _reagents,
                  lambda r: r.kind in {"reaction", "test", "process", "reagent"}),
@@ -268,7 +271,7 @@ _VERIFY_PROMPT = (
     "Reply only with the JSON object."
 )
 
-_BANNED = re.compile(r"\ball of the above\b|\bnone of the above\b|\bboth (?:a|b|1|2) and\b", re.I)
+_BANNED = re.compile(r"\ball of the above\b|\bnone of the above\b|\bboth (?:a|b|1|2) and\b", re.IGNORECASE)
 
 
 class _Draft(BaseModel):
@@ -313,6 +316,8 @@ def draft_problems(draft: _Draft, chunk_text: str) -> list[str]:
         problems.append("uses all/none of the above")
     if is_numerical_question(draft.question, dict(zip(LETTERS, opts, strict=False))):
         problems.append("numerical question (belongs to Track B)")
+    if is_compound_product_question(draft.question):
+        problems.append("asks for the product of a specific compound (out of scope)")
     if not quote_in(chunk_text, draft.supporting_quote):
         problems.append("generator's supporting quote is not in the passage")
     return problems
