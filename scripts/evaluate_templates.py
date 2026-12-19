@@ -7,7 +7,7 @@ from random import Random
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.tracks import computation as engine  # noqa: E402
+from app.tracks.track_b import computation as engine  # noqa: E402
 
 
 def probe_margins(spec):
@@ -195,7 +195,7 @@ def evaluate(samples: int) -> bool:
         "",
         "The suite checks inverse identities or separate reference calculations and displayed options. Samples may repeat inputs. No source line coverage measurement or textbook verification. Review references and question wording with a teacher before publication.",
     ]
-    Path(__file__).resolve().parents[1].joinpath("docs/TEST_REPORT.md").write_text(
+    Path(__file__).resolve().parents[1].joinpath("docs/track_b/TEST_REPORT.md").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )
     return bool(failures)

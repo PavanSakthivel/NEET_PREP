@@ -39,3 +39,10 @@ neet-study-prototype/
    ```bash
    uvicorn app.main:app --reload
    ```
+
+
+## Track B numerical practice
+
+Run `uv run python scripts/generate_numerical.py --list` from the repository root to browse 25 Physics and Physical Chemistry templates. See the [Track B guide](docs/track_b/README.md) for generation, solving and evaluation.
+
+Run tests for both tracks with `uv run --locked --extra dev pytest`.

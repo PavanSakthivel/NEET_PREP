@@ -25,3 +25,7 @@ data/ncert/chunks_preview.jsonl
 data/eval/last_run.jsonl
 data/eval/last_answer_run.jsonl
 data/eval/last_refusal_run.jsonl
+
+
+.hypothesis/
+/NEET_TRACK_B/NEET_TRACK_B-handoff.zip

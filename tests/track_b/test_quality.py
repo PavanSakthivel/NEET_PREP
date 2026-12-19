@@ -3,7 +3,7 @@ from random import Random
 
 import pytest
 
-from app.tracks import computation as e
+from app.tracks.track_b import computation as e
 
 
 @pytest.mark.parametrize("key", e.list_templates())

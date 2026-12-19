@@ -1,6 +1,6 @@
 import pytest
 
-from app.tracks.computation import generate_question, solve_template, validate_question
+from app.tracks.track_b.computation import generate_question, solve_template, validate_question
 
 
 @pytest.mark.parametrize(
