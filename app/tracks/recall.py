@@ -346,6 +346,16 @@ def _call_llm(
     return None, raw_reply, last_err
 
 
+def _refusal_note(model_text: str) -> str | None:
+    """A refusal always shows NOT_COVERED_MSG. Whatever the model wrote alongside it is not
+    grounded (e.g. "Metformin belongs to the Biguanides drug class" with covered=false), so it
+    is kept for debugging only, never shown as the answer."""
+    text = (model_text or "").strip()
+    if not text or text.rstrip(".").lower() == NOT_COVERED_MSG.rstrip(".").lower():
+        return None
+    return f"Model refused; its uncited text was hidden: {text[:200]!r}"
+
+
 def answer_question(
     conn,
     question: str,
@@ -431,7 +441,7 @@ def answer_question(
     if not payload.covered:
         return AnswerResult(
             covered=False,
-            answer=payload.answer.strip() or NOT_COVERED_MSG,
+            answer=NOT_COVERED_MSG,
             selected_option=None,
             citations=[],
             retrieved_passages=passages,
@@ -439,6 +449,7 @@ def answer_question(
             mode=mode,
             model=client.model,
             valid_json=True,
+            warning=_refusal_note(payload.answer),
             reasoning=payload.reasoning.strip(),
         )
 
@@ -465,7 +476,7 @@ def answer_question(
         elif repair is not None and not repair.covered:
             return AnswerResult(
                 covered=False,
-                answer=repair.answer.strip() or NOT_COVERED_MSG,
+                answer=NOT_COVERED_MSG,
                 selected_option=None,
                 citations=[],
                 retrieved_passages=passages,
@@ -473,6 +484,7 @@ def answer_question(
                 mode=mode,
                 model=client.model,
                 valid_json=True,
+                warning=_refusal_note(repair.answer),
                 reasoning=repair.reasoning.strip() or payload.reasoning.strip(),
             )
         else:

@@ -75,9 +75,24 @@ class TestSectionsAndChunking(unittest.TestCase):
         # 330 words total: expect sentence boundary cut + overlap without tiny trailing stub.
         words = [(f"word{i}." if i % 20 == 19 else f"word{i}", 10 + i // 100) for i in range(330)]
         chunks = chunk_section(words)
-        self.assertEqual(len(chunks), 2)
-        self.assertTrue(chunks[0][1].endswith("."))
+        # The cut lands at word 320, leaving 10 new words: merged, not a near-duplicate chunk.
+        self.assertEqual(len(chunks), 1)
         self.assertEqual(chunks[0][0], 10)
+        self.assertEqual(len(chunks[0][1].split()), 330)
+
+    def test_chunk_section_short_tail_merges_with_default_overlap(self) -> None:
+        # Regression: with the default 40-word overlap a 21-word tail used to become its own
+        # 61-word chunk that was two-thirds a copy of the previous chunk.
+        words = [(f"w{i}.", 1) for i in range(341)]
+        chunks = chunk_section(words)
+        self.assertEqual(len(chunks), 1)
+        self.assertEqual(chunks[0][1].split()[-1], "w340.")
+
+    def test_chunk_section_long_tail_keeps_its_own_chunk(self) -> None:
+        words = [(f"w{i}.", 1) for i in range(400)]
+        chunks = chunk_section(words)
+        self.assertEqual(len(chunks), 2)
+        self.assertEqual(chunks[1][1].split()[0], "w280.")  # 40-word overlap kept
 
     def test_chunk_section_short_merge_does_not_duplicate_overlap(self) -> None:
         # When OVERLAP_WORDS < MIN_WORDS, a short tail merges only non-overlapping words.

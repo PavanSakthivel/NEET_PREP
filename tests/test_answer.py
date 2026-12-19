@@ -261,6 +261,13 @@ class AnswerTests(unittest.TestCase):
         self.assertIsNone(res.selected_option)
         self.assertIn("without citing", res.warning)
 
+    def test_refusal_never_shows_ungrounded_model_text(self):
+        res, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[],
+                                answer="Metformin belongs to the Biguanides drug class."))
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NOT_COVERED_MSG)
+        self.assertIn("Biguanides", res.warning or "")
+
     def test_model_says_not_covered(self):
         res, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[], answer=""))
         self.assertFalse(res.covered)
@@ -391,6 +398,19 @@ class NumericalGuardTests(unittest.TestCase):
             "The physical quantity that has the same dimensional formula as pressure is",
         ):
             self.assertTrue(is_numerical_question(q), q)
+
+    def test_dimension_question_with_named_options_is_recall(self):
+        opts = {"A": "Coefficient of viscosity", "B": "Force", "C": "Momentum", "D": "Young's modulus of elasticity"}
+        q = "The physical quantity that has the same dimensional formula as pressure is"
+        self.assertFalse(is_numerical_question(q, opts))
+
+    def test_dimension_question_with_formula_options_is_numerical(self):
+        q = "The dimensional formula of pressure is"
+        for opts in (
+            {"A": "[ML^-1T^-2]", "B": "[MLT^-2]", "C": "[ML^2T^-2]", "D": "[M^0LT^-1]"},
+            {"A": "MLT-2", "B": "ML-1T-2", "C": "ML2T-2", "D": "MT-2"},
+        ):
+            self.assertTrue(is_numerical_question(q, opts), opts)
 
     def test_numeric_options_count_as_a_signal(self):
         opts = {"A": "11 MR2/32", "B": "9 MR2/32", "C": "13 MR2/32", "D": "15 MR2/32"}
