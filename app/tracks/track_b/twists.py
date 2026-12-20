@@ -135,8 +135,18 @@ _IONS = {
 # Formulas carry digits that are not measurements; which solute it is does not change molarity.
 _FORMULA = re.compile(
     r"(?<![\w])(?:NaCl|KCl|HCl|HBr|HI|HNO3|HClO4|H2SO4|NaOH|KOH|LiOH|CaCl2|MgCl2|AgNO3|KMnO4|K2Cr2O7|"
-    r"Na2CO3|C6H12O6|C12H22O11|(?:Ba|Ca|Sr)\(OH\)2|O2|N2|H2|Cl2|O3|CO2|H2O|SO2|NO2|N2O|NH3|SO3|CH4)(?![\w(])"
+    r"Na2CO3|C6H12O6|C12H22O11|(?:Ba|Ca|Sr)\(OH\)2|O2|N2|H2|Cl2|O3|CO2|H2O|SO2|NO2|N2O|NH3|SO3|CH4|CaCO3)(?![\w(])"
 )
+
+# Full names only: "carbon" alone stays unknown, as it may mean part of a compound.
+_COMPOUND = re.compile(
+    r"\b(?:carbon (?:di|mon)oxide|sul(?:ph|f)ur dioxide|sodium (?:chloride|hydroxide|carbonate)|potassium (?:chloride|hydroxide)|"
+    r"calcium (?:carbonate|chloride)|(?:hydrochloric|sul(?:ph|f)uric|nitric) acid|ammonia|methane)\b", re.IGNORECASE)
+_WATER = re.compile(r"\b(?:water|glucose|urea)\b", re.IGNORECASE)
+# "moles of oxygen in 88 g of CO2" asks about one element of the compound, not about the CO2.
+_ELEMENT_COUNT = re.compile(
+    r"\b(?:moles|molecules|particles|amount) of (carbon|oxygen|hydrogen|nitrogen|chlorine|sodium|potassium|calcium|sul(?:ph|f)ur|[CHONS])\b",
+    re.IGNORECASE)
 
 
 def _species(table: dict, text: str, what: str) -> tuple[str, int]:
@@ -243,7 +253,12 @@ def read_twists(text: str) -> tuple[str, list[Twist]]:
         name, n = _species(_IONS[kind], text, kind + " ions")
         text = text[: ion.start()] + " " + text[ion.end():]
         twists.append(Twist(RESULT, s.Integer(n), f"Each {name} gives {n} {kind}{'⁺' if kind == 'H' else '⁻'} (fully ionised)"))
-    text = _FORMULA.sub("solute", text) if re.search(r"molar|molal|molecul|moles", text, _F) else text
+    if re.search(r"molar|molal|molecul|moles", text, _F):
+        compound = _COMPOUND.search(text) or _WATER.search(text) or next(
+            (m for m in _FORMULA.finditer(text) if m[0] not in ("O2", "N2", "H2", "Cl2", "O3")), None)
+        text = _FORMULA.sub("solute", _COMPOUND.sub("solute", text))
+        if compound and (part := _ELEMENT_COUNT.search(text)):
+            raise Refusal("ambiguous", f"Counting {part[1]} inside {compound[0]} needs the formula of the compound")
 
     # Thrown upwards: at rest at the top.
     top = re.compile(r"\bat (?:the |its )?(?:highest point|top(?:most point)?|maximum height|peak)(?: of (?:its|the) (?:path|motion|flight|trajectory))?|when it reaches (?:its |the )?(?:highest point|maximum height)", _F)
@@ -344,7 +359,7 @@ def bind(twists: list[Twist], t, data: dict) -> tuple[dict, s.Rational, str | No
             names = [tw.role] if tw.role in t.inputs else []
         else:
             names = [n for n in ROLES[tw.role] if n in t.inputs]
-            if tw.role == "time" and not names and t.topic in ("ohms law", "electrical power", "ohms resistance"):
+            if tw.role == "time" and not names and t.topic in ("ohms law", "electrical power", "ohms resistance", "ohms current"):
                 continue  # steady current: the duration does not enter the formula
         if len(names) != 1 or names[0] in factors:
             raise Refusal("ambiguous", f"Unclear which quantity changes ({tw.role})")
@@ -369,6 +384,7 @@ _PHRASES = re.compile(
     r"\b(?:changes|increases|decreases) uniformly\b|\b100\s*% efficiency\b|"
     r"\balong the same axis\b|\bnear (?:the )?earth\b|\bat (?:fixed|constant) temperature\b|"
     r"\bwithout (?:reversing|losing solute)\b|\bfully dissociated\b|\bin air\b|\btravelling right\b|"
+    r"\bhow much\b|"
     r"\bneglect water ionisation and assume ideal behaviour\b|\bstandard reduction potentials?\b|"
     r"\b(?:question|problem|item)\s*#?\d+\s*[:.)]|\boptions:|"
     r"\bfalls (?=for|from|freely|through)|\b(?:link|connected) between\b|\bmass per\s?cent(?:age)?\b|\bpercent by mass\b",

@@ -343,3 +343,14 @@ An ohmic resistor draws {I} at {V}. Find its resistance.
 
 - V (V) — 1 to 240
 - I (A) — 1 to 10
+
+## physics_ohms_current
+
+Class 12 · Current Electricity · easy
+
+An ohmic resistor of {R} is connected to {V}. Find the current.
+
+**I = V / R** in A
+
+- V (V) — 1 to 240
+- R (ohm) — 1 to 100

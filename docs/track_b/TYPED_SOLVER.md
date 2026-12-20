@@ -19,6 +19,10 @@ This grammar handles curated single-step English questions. It cannot interpret 
 
 After that, every remaining word must be in the `KNOWN` list of words that do not affect the calculation. Any other word is refused by name. Add a word to `KNOWN` only if it can never change an answer. For example, "rolling" is left out because a rolling body also has spin energy.
 
+Counting one element inside a named compound ("moles of oxygen in 88 g of CO2") is refused, because the answer depends on the compound's formula.
+
+"Find the current" uses I = V / R for one resistor only. Series, parallel, diode and power questions are refused. Symbols copied from books are accepted: Ω, CO₂, [H⁺], H₃O⁺, 10⁻⁴, 10^{-4}, g mol⁻¹, ml.
+
 "M" after a number is read as mol/L only for formulas that use concentration, never as a mass.
 
 `data/track_b/twists.json` holds 108 hand-worked questions, written by the same author as the code. One fault appeared on first look at the 95 not used for development (a concave lens given without its minus sign) and is fixed. They are now regression tests, not an accuracy estimate for real exam questions.

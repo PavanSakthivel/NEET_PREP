@@ -362,5 +362,19 @@
     "pdf_page": null,
     "chapter_code": null,
     "edition": null
+  },
+  "physics_ohms_current": {
+    "class": 12,
+    "chapter": "Current Electricity",
+    "subject": "physics",
+    "formula": "I = V / R",
+    "source": "NCERT",
+    "verified": false,
+    "section": null,
+    "section_number": null,
+    "page": null,
+    "pdf_page": null,
+    "chapter_code": null,
+    "edition": null
   }
 }
