@@ -716,3 +716,22 @@ resistance_from_voltage = NumericalTemplate(
         "squared_current": ("Divided by current twice", lambda V, I: V / I**2),
     },
 )
+
+current_from_voltage = NumericalTemplate(
+    template_id="physics_ohms_current",
+    chapter="Current Electricity",
+    grade=12,
+    difficulty="easy",
+    wording="An ohmic resistor of {R} is connected to {V}. Find the current.",
+    inputs={"V": Variable("V", 1, 240), "R": Variable("ohm", 1, 100)},
+    unit="A",
+    formula="I = V / R",
+    calculate=lambda V, R: V / R,
+    verify=lambda y, V, R: y * R == V,
+    condition=lambda V, R: R > 0,
+    mistakes={
+        "product": ("Multiplied voltage and resistance", lambda V, R: V * R),
+        "inverse": ("Divided resistance by voltage", lambda V, R: R / V),
+        "squared_resistance": ("Divided by resistance twice", lambda V, R: V / R**2),
+    },
+)

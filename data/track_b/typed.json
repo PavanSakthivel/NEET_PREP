@@ -156,7 +156,7 @@
 {"split":"dev","question":"Calculate Kc of A + C ⇌ B."},
 {"split":"held","question":"Compute final concentration from 200 mL to 100 mL for 2 mol/L."},
 {"split":"held","question":"Find mass deposited at 1 A for 2 s."},
-{"split":"held","question":"Find current from 10 V and 5 ohm."},
+{"split":"held","question":"Find current from 10 V and 5 ohm.","template":"physics_ohms_current","givens":["10","5"],"exact":"2","option":null},
 {"split":"held","question":"Find voltage for 3 A and -1 ohm."},
 {"split":"held","question":"Compute voltage for 1e99 A and 2 ohm."},
 {"split":"held","question":"Compute voltage for 1 A at 2 ohm. (A) 3 V (B) 4 V"},

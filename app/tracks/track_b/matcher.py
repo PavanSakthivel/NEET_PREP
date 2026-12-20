@@ -11,6 +11,7 @@ TARGETS = {
     "work": r"work(?: done)?",
     "average_power": r"(?:mean |average useful |average |electrical |absorbed |useful )?power",
     "ohms_law": r"voltage(?: drop)?|potential difference",
+    "ohms_current": r"(?:electric(?:al)? )?current",
     "series_resistance": r"(?:(?:net|total|equivalent|combined|effective) )?resistance",
     "thin_lens": r"image distance|image position",
     "moles": r"(?:number of )?moles|amount in moles",
@@ -39,7 +40,7 @@ def match(text):
     ):
         raise Refusal("unsupported", "Additional conditions require a different model")
     clauses = re.split(
-        r"\b(?:find|calculate|compute|determine|evaluate|what is|obtain|give\b|estimate|solve for|(?=how many))\s*",
+        r"\b(?:find|calculate|compute|determine|evaluate|what is|how much|what(?= (?:electric(?:al)? )?current\b)|obtain|give\b|estimate|solve for|(?=how many))\s*",
         q,
     )
     targets = []
@@ -56,7 +57,9 @@ def match(text):
             if re.match("(?:" + pat + r")(?!\w)", clause)
         ]
         if re.search(
-            r"\b(?:and|or|also)\s+(?:the |its )?(?:current|resistance|voltage|power|energy|speed|time|work|mass|acceleration|displacement|final velocity|potential energy|molarity|molality)\b",
+            r"\b(?:and|or|also)\s+(?:the |its )?(?:current|resistance|voltage|power|energy|speed|time|work|mass|acceleration|displacement|final velocity|potential energy|molarity|molality)\b"
+            # "voltage is 36 V and current is 3 A" gives the current, it does not ask for it.
+            r"(?!\s*(?:is |was |=)?\s*[+-]?\.?\d)",
             clause,
         ):
             raise Refusal("ambiguous", "Ask for just one quantity")
@@ -78,6 +81,12 @@ def match(text):
             raise Refusal("ambiguous", "Specify series or parallel")
         if parallel:
             key = "parallel_resistance"
+    if key == "ohms_current":
+        # Only I = V / R for one resistor. Any other current question needs a different model.
+        if not (re.search(r"\d\s*(?:mv|v)\b", q) and re.search(r"\d\s*k?ohm\b", q)):
+            raise Refusal("unsupported", "Current needs one voltage and one resistance")
+        if re.search(r"\b(?:series|parallel|diode)\b", q):
+            raise Refusal("unsupported", "Current is only supported for a single ohmic resistor")
     if key == "average_power":
         if "lens" in q:
             key = "lens_power"

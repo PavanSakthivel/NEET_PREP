@@ -15,15 +15,16 @@ from .base import (
 )
 from .formatting import feedback, latex_steps, quantity
 from .references import reference
-from .registry import resistance_from_voltage, templates
+from .registry import current_from_voltage, resistance_from_voltage, templates
 
 INDEX = {t.template_id: t for t in templates}
 if len(INDEX) != len(templates):
     raise RuntimeError("Duplicate template")
 for spec in templates:
     spec.check_dimensions()
-resistance_from_voltage.check_dimensions()
-INDEX[resistance_from_voltage.template_id] = resistance_from_voltage
+for spec in (resistance_from_voltage, current_from_voltage):
+    spec.check_dimensions()
+    INDEX[spec.template_id] = spec
 RETRIES = 50
 
 

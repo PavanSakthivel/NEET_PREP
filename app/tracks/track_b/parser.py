@@ -27,7 +27,11 @@ ALIASES = {
 
 
 def normalize(text):
-    text = text.replace("−", "-").replace("Ω", "ohm").replace("°", " degree")
+    text = text.replace("−", "-").replace("°", " degree").replace("⁺", "+")
+    text = re.sub("[\u03a9\u2126]", "ohm", text)  # Greek omega and the separate ohm sign
+    text = text.translate(str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")).replace("H3O+", "H+")
+    text = re.sub(r"10\^(?:\{([+-]?\d+)\}|\(([+-]?\d+)\))", lambda m: "10^" + (m[1] or m[2]), text)
+    text = re.sub(r"(?<=\d)(\s*)ml\b", r"\1mL", text)
     text = re.sub(
         r"[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+",
         lambda m: "^" + m[0].translate(str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")),
@@ -38,6 +42,8 @@ def normalize(text):
     text = re.sub(
         r"\bm\s+s\^-([12])", lambda m: "m/s" if m[1] == "1" else "m/s^2", text
     )
+    text = re.sub(r"\b(k?g)\s+mol\^-1(?!\d)", r"\1/mol", text)
+    text = re.sub(r"\bmol\s+(?:L\^-1|dm\^-3)(?!\d)", "mol/L", text)
     for pat, repl in ALIASES.items():
         text = re.sub(r"\b(?:" + pat + r")\b", repl, text, flags=re.IGNORECASE)
     return " ".join(text.split())
