@@ -129,14 +129,15 @@ class AnswerResult(BaseModel):
     reasoning: str = ""  # the model's statement/option check (MCQs only); for debugging, not shown
     track: Literal["A", "B", "C"] = "A"
     # How the answer was produced: an LLM answer with citations, statement verdicts with the
-    # option picked in code, or a Track C table lookup with no LLM.
-    method: Literal["cited_llm", "statement_check", "table_lookup"] = "cited_llm"
+    # option picked in code, a Track C table lookup, or a Track B calculation (no LLM in either).
+    method: Literal["cited_llm", "statement_check", "table_lookup", "computed"] = "cited_llm"
     # How far the answer can be trusted (shown to the student):
     #   ai_assisted            LLM answer grounded in cited NCERT passages (default)
     #   table_verified         answered in code from a reviewer-verified Track C table row
     #   table_unreviewed       answered in code from a Track C row not yet reviewed
     #   ai_unverified          LLM answer to a "product of this compound" question (out of MVP
     #                          scope for verification; shown with an explicit warning)
+    #   computed               calculated in code by Track B from a fixed formula
     label: str = "ai_assisted"
 
     def unique_citations(self) -> list[Citation]:

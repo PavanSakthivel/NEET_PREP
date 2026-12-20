@@ -10,7 +10,7 @@ questions (plan, Section 5). Its safeguards are a curated, NCERT-anchored reacti
 
 | Rule (in order) | Track |
 |---|---|
-| Calculation question (`is_numerical_question`) | B (refuses until Track B's router is wired in) |
+| Calculation question (`is_numerical_question`) | B (solved in code, or refused; `app/answer.py`) |
 | Names a reaction/test/reagent in the table, or a formula cue such as `CrO2Cl2`, `Zn-Hg` (not for biology/physics) | C |
 | Subject is physics | C |
 | Anything else | A |

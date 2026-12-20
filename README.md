@@ -47,6 +47,8 @@ Run `uv run python scripts/generate_numerical.py --list` from the repository roo
 
 Run tests for both tracks with `uv run --locked --extra dev pytest`.
 
+`app.answer.answer` tries Track B's solver before anything else, so single-step calculations are answered in code with steps. Calculations it cannot solve are refused with the reason, never sent to the language model.
+
 ## Track C concept questions
 
 Physics conceptual and organic named-reaction / reagent recall. Answer any question through the router with `app.answer.answer(conn, question, options=..., subject=...)`. See the [Track C guide](docs/track_c/README.md) for the reaction table, the statement handler, question generation with a free-tier verifier, and evaluation.

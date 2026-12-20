@@ -4,7 +4,8 @@ Plan, Section 5: Biology and inorganic chemistry -> A; physics and physical-chem
 numericals -> B; physics conceptual and organic named-reaction / reagent recall -> C.
 
 Rules, in order:
-  1. A calculation question -> B (code computes; until Track B's router exists, B refuses).
+  1. A calculation question -> B. app.answer asks Track B's solver first, which also recognises
+     calculations this keyword check misses.
   2. A question that names a reaction, test or reagent in the Track C table -> C, unless the
      subject is biology or physics. A reagent cue alone (e.g. "Zn-Hg", "CrO2Cl2") routes to C
      when the subject is chemistry, or when the subject is unknown and the cue is a formula.

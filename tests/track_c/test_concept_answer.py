@@ -13,7 +13,6 @@ from app.tracks.concept import (
     table_passage,
 )
 from app.tracks.concept_table import load_table
-from app.tracks.numerical import NUMERICAL_MSG
 
 from .helpers import FakeLLM, answer_json, chunk, judgements, retriever_of
 
@@ -239,7 +238,8 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(bio.track, "A")
         num = answer(None, "Calculate the molarity of 2 mol NaOH dissolved in 500 mL of solution.", subject="chemistry",
                      llm=llm, retriever=retriever_of([chunk(1)]))
-        self.assertEqual((num.track, num.answer, num.covered), ("B", NUMERICAL_MSG, False))
+        self.assertEqual((num.track, num.covered, num.method), ("B", True, "computed"))
+        self.assertIn("4 mol/L", num.answer)
         phy = answer(None, "Why does the sky look blue?", subject="physics", llm=llm, retriever=retriever_of([chunk(1, "physics")]))
         self.assertEqual(phy.track, "C")
 
