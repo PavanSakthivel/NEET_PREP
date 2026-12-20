@@ -29,3 +29,7 @@ data/eval/last_refusal_run.jsonl
 
 .hypothesis/
 /NEET_TRACK_B/*.zip
+
+# Track C generated questions and eval runs (re-create with the scripts)
+data/track_c/generated/
+data/eval/last_trackc_run.jsonl

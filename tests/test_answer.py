@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import unittest
 from decimal import Decimal
+from unittest.mock import patch
 
 from app.tracks import recall as R
 from app.tracks.numerical import is_numerical_question
@@ -67,6 +68,104 @@ def run(reply, options=OPTS, question="Double fertilisation is exhibited by", su
         reasoning=reasoning, temperature=temperature, seed=seed,
     )
     return res, llm, seen
+
+
+class AnswerLimitTests(unittest.TestCase):
+    def limit(self, n):
+        return patch.object(R.settings, "local_llm_max_answer_chars", n)
+
+    def test_off_means_todays_schema_and_untouched_text(self):
+        with self.limit(None):
+            self.assertNotIn("maxLength", json.dumps(R._response_schema(True, True)))
+            self.assertEqual(R._trim_cut_text("One. Two and"), "One. Two and")
+
+    def test_limit_applies_to_mcq_reasoning_open_and_crunch_questions(self):
+        with self.limit(50):
+            props = R._response_schema(True, True)["properties"]
+            self.assertEqual((props["answer"]["maxLength"], props["reasoning"]["maxLength"]), (50, 50))
+            self.assertEqual(R._response_schema(False, False)["properties"]["answer"]["maxLength"], 50)
+
+    def test_option_repair_request_keeps_the_limit(self):
+        with self.limit(50):
+            _, llm, _ = run(FakeLLM(payload(selected_option=None), payload()))
+        self.assertEqual(len(llm.calls), 2)
+        for call in llm.calls:
+            self.assertEqual(call["json_schema"]["properties"]["answer"]["maxLength"], 50)
+
+    def test_trim(self):
+        cases = {
+            "Force is 1.5 N here. The rest was cu": "Force is 1.5 N here.",
+            "Charge is 1.5 C and it incre": "Charge is 1.5 C and it...",
+            "It widens. But then... in a majori": "It widens.",
+            "Both hold. Monocots, e.g. maize and whe": "Both hold.",
+            "- first point\n- second poi": "- first point",
+            "no full stop anywhere in thi": "no full stop anywhere in...",
+        }
+        for text, expected in cases.items():
+            with self.limit(len(text)):
+                self.assertEqual(R._trim_cut_text(text), expected)
+
+    def test_text_below_the_limit_is_never_trimmed(self):
+        with self.limit(500):
+            self.assertEqual(R._trim_cut_text("One. Two without a stop"), "One. Two without a stop")
+
+    def test_refusal_text_is_unchanged_with_a_limit(self):
+        with self.limit(10):
+            res, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[], answer="Not covere"))
+        self.assertEqual(res.answer, "Not covered in NCERT.")
+
+
+class WorkedAnswerTests(unittest.TestCase):
+    """Questions that need steps are worked through first, guarded by a real NCERT quote."""
+
+    Q = "A tall pea plant is crossed with a dwarf one. What are the offspring?"
+    TEXT = "In the F1 generation all the progeny plants were tall, like one of the parents."
+
+    def ask(self, *replies, question=Q, options=OPTS):
+        pas = [passage(1), {**passage(2), "content": f"Intro. {self.TEXT} More text."}]
+        return run(FakeLLM(*replies), options=options, question=question, passages=pas)
+
+    def worked(self, quote=TEXT, option="(2) fungi"):
+        return json.dumps({"quote": quote, "reasoning": "steps", "selected_option": option, "answer": "All tall."})
+
+    def test_which_questions_need_working(self):
+        for q in (self.Q, "If DNA contained sulfur, what would have been the outcome?",
+                  "What will be the possible phenotypes?"):
+            self.assertTrue(R.needs_working(q), q)
+        for q in ("Which hormone is secreted by the corpus luteum?", "Optic chiasma is where nerves crossed over",
+                  "Which disease occurs if vitamin D is low?"):
+            self.assertFalse(R.needs_working(q), q)
+
+    def test_passage_is_cited_from_the_quote(self):
+        res, llm, _ = self.ask(self.worked())
+        self.assertEqual((res.covered, res.selected_option, res.answer), (True, "B", "All tall."))
+        self.assertEqual([c.passage_num for c in res.citations], [2])
+        choices = llm.calls[0]["json_schema"]["properties"]["selected_option"]["enum"]
+        self.assertEqual(choices, ["(1) algae", "(2) fungi", "(3) angiosperms", "(4) gymnosperms"])
+        self.assertEqual(len(llm.calls), 1)
+
+    def test_small_copying_slip_is_accepted(self):
+        res, _, _ = self.ask(self.worked(quote=self.TEXT.replace("plants were", "plants  was").upper()))
+        self.assertEqual(res.selected_option, "B")
+
+    def test_invented_short_or_empty_quote_falls_back(self):
+        for quote in ("", "g = GM/R^2", "Relaxin is secreted by the corpus luteum during late pregnancy."):
+            res, llm, _ = self.ask(self.worked(quote=quote), payload(selected_option="3"))
+            self.assertEqual((res.selected_option, len(llm.calls)), ("C", 2), quote)
+
+    def test_fallback_can_still_refuse(self):
+        res, _, _ = self.ask(self.worked(quote=""), payload(covered=False, selected_option=None, cited_passages=[]))
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NOT_COVERED_MSG)
+
+    def test_broken_reply_falls_back_without_a_retry(self):
+        res, llm, _ = self.ask('{"quote": "cut', payload())
+        self.assertEqual((res.selected_option, len(llm.calls)), ("C", 2))
+
+    def test_recall_and_open_questions_are_not_worked(self):
+        for kw in ({"question": "Double fertilisation is exhibited by"}, {"options": None}):
+            _, llm, _ = self.ask(payload(), **kw)
+            self.assertNotIn("quote", llm.calls[0]["json_schema"]["properties"])
 
 
 class QueryTests(unittest.TestCase):
@@ -261,6 +360,13 @@ class AnswerTests(unittest.TestCase):
         self.assertIsNone(res.selected_option)
         self.assertIn("without citing", res.warning)
 
+    def test_refusal_never_shows_ungrounded_model_text(self):
+        res, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[],
+                                answer="Metformin belongs to the Biguanides drug class."))
+        self.assertFalse(res.covered)
+        self.assertEqual(res.answer, R.NOT_COVERED_MSG)
+        self.assertIn("Biguanides", res.warning or "")
+
     def test_model_says_not_covered(self):
         res, _, _ = run(payload(covered=False, selected_option=None, cited_passages=[], answer=""))
         self.assertFalse(res.covered)
@@ -391,6 +497,19 @@ class NumericalGuardTests(unittest.TestCase):
             "The physical quantity that has the same dimensional formula as pressure is",
         ):
             self.assertTrue(is_numerical_question(q), q)
+
+    def test_dimension_question_with_named_options_is_recall(self):
+        opts = {"A": "Coefficient of viscosity", "B": "Force", "C": "Momentum", "D": "Young's modulus of elasticity"}
+        q = "The physical quantity that has the same dimensional formula as pressure is"
+        self.assertFalse(is_numerical_question(q, opts))
+
+    def test_dimension_question_with_formula_options_is_numerical(self):
+        q = "The dimensional formula of pressure is"
+        for opts in (
+            {"A": "[ML^-1T^-2]", "B": "[MLT^-2]", "C": "[ML^2T^-2]", "D": "[M^0LT^-1]"},
+            {"A": "MLT-2", "B": "ML-1T-2", "C": "ML2T-2", "D": "MT-2"},
+        ):
+            self.assertTrue(is_numerical_question(q, opts), opts)
 
     def test_numeric_options_count_as_a_signal(self):
         opts = {"A": "11 MR2/32", "B": "9 MR2/32", "C": "13 MR2/32", "D": "15 MR2/32"}

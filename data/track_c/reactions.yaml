@@ -1,0 +1,1713 @@
+# Track C curated table: named reactions, tests and reagents from NCERT (rationalised edition).
+#
+# Every row is anchored to an exact NCERT sentence (`source.quote`). `page` and `section` are
+# NOT typed by hand: `uv run python scripts/verify_reactions.py --fix` finds each quote in the
+# chapter PDF with the same parser as ingestion and writes them, so they match the chunk
+# citations in the database. `uv run python scripts/verify_reactions.py` (no --fix) fails if any
+# quote is missing or any page/section has drifted.
+#
+# Outcomes are stated at the level NCERT states them (functional-group level, e.g. "C=O -> CH2"),
+# never as products of specific compounds: the plan excludes "predict the product".
+#
+# `verified` is set to true by a team member after reading the row against the cited page.
+# Only verified rows count as "verified" content for generated questions.
+#
+# Fields: id, name, aliases, match_name (optional; false = the name is descriptive, e.g.
+# "Reduction of carboxylic acids", so only aliases are matched in questions), kind (reaction | test | reagent | rule | process), category (rows in
+# the same category are realistic confusion pairs and are used as distractors), substrate,
+# reagents, cues (distinctive reagent strings that identify the row in a question, matched as
+# whole tokens; case-sensitive when they contain a capital letter), excludes (optional; text that
+# rules an option out as this row's reagent, e.g. peroxide for Markovnikov), conditions, product,
+# key_points, source {chapter, quote, page, section}, extra_sources [...], verified.
+
+- id: finkelstein
+  name: Finkelstein reaction
+  aliases:
+  - Finkelstein
+  kind: reaction
+  category: halogen_exchange
+  substrate: alkyl chlorides or bromides
+  reagents:
+  - NaI
+  cues:
+  - NaI
+  - dry acetone
+  conditions: dry acetone
+  product: alkyl iodides
+  key_points:
+  - NaCl or NaBr formed is precipitated in dry acetone, which drives the forward reaction (Le Chatelier's principle).
+  source:
+    chapter: lech201
+    quote: Alkyl iodides are often prepared by the reaction of alkyl chlorides/ bromides with NaI in dry acetone. This reaction is known as Finkelstein reaction.
+    page: 165
+    section: 6.4.3 Halogen Exchange
+  extra_sources:
+  - chapter: lech201
+    quote: NaCl or NaBr thus formed is precipitated in dry acetone. It facilitates the forward reaction according to Le Chatelier’s Principle.
+    page: 165
+    section: 6.4.3 Halogen Exchange
+  verified: false
+
+- id: swarts
+  name: Swarts reaction
+  aliases:
+  - Swart reaction
+  - Swarts
+  kind: reaction
+  category: halogen_exchange
+  substrate: alkyl chlorides or bromides
+  reagents:
+  - AgF
+  - Hg2F2
+  - CoF2
+  - SbF3
+  cues:
+  - SbF3
+  - AgF
+  - Hg2F2
+  - CoF2
+  conditions: heating
+  product: alkyl fluorides
+  key_points:
+  - Freon 12 (CCl2F2) is manufactured from tetrachloromethane by Swarts reaction.
+  source:
+    chapter: lech201
+    quote: AgF, Hg2F2, CoF2 or SbF3. The reaction is termed as Swarts reaction.
+    page: 166
+    section: 6.4.3 Halogen Exchange
+  extra_sources:
+  - chapter: lech201
+    quote: Freon 12 (CCl2F2) is one of the most common freons in industrial use. It is manufactured from tetrachloromethane by Swarts reaction.
+    page: 188
+    section: 6.8.5 Freons
+  verified: false
+
+- id: wurtz
+  name: Wurtz reaction
+  aliases:
+  - Wurtz
+  kind: reaction
+  category: sodium_coupling
+  substrate: alkyl halides
+  reagents:
+  - Na
+  cues: []
+  conditions: dry ether
+  product: higher alkanes with double the number of carbon atoms of the alkyl halide
+  key_points:
+  - Used to prepare higher alkanes containing an even number of carbon atoms.
+  source:
+    chapter: lech201
+    quote: Alkyl halides react with sodium in dry ether to give hydrocarbons containing double the number of carbon atoms present in the halide. This reaction is known as Wurtz reaction.
+    page: 181
+    section: 6.7.1 Reactions of Haloalkanes (1)Nucleophilic substitution reactions
+  extra_sources:
+  - chapter: kech203
+    quote: This reaction is known as Wurtz reaction and is used for the preparation of higher alkanes containing even number of carbon atoms.
+    page: 301
+    section: 9.2.2 Preparation
+  verified: false
+
+- id: wurtz_fittig
+  name: Wurtz-Fittig reaction
+  aliases:
+  - Wurtz Fittig
+  - Wurtz–Fittig reaction
+  kind: reaction
+  category: sodium_coupling
+  substrate: a mixture of an alkyl halide and an aryl halide
+  reagents:
+  - Na
+  cues: []
+  conditions: dry ether
+  product: alkylarene
+  key_points: []
+  source:
+    chapter: lech201
+    quote: A mixture of an alkyl halide and aryl halide gives an alkylarene when treated with sodium in dry ether and is called Wurtz-Fittig reaction.
+    page: 186
+    section: 6.7.2 Reactions of Haloarenes 1. Nucleophilic substitution
+  extra_sources: []
+  verified: false
+
+- id: fittig
+  name: Fittig reaction
+  aliases:
+  - Fittig
+  kind: reaction
+  category: sodium_coupling
+  substrate: aryl halides
+  reagents:
+  - Na
+  cues: []
+  conditions: dry ether
+  product: diaryl compound (two aryl groups joined together)
+  key_points: []
+  source:
+    chapter: lech201
+    quote: Aryl halides also give analogous compounds when treated with sodium in dry ether, in which two aryl groups are joined together. It is called Fittig reaction.
+    page: 186
+    section: 6.7.2 Reactions of Haloarenes 1. Nucleophilic substitution
+  extra_sources: []
+  verified: false
+
+- id: grignard_reagent
+  name: Grignard reagent preparation
+  aliases:
+  - Grignard reagent
+  - RMgX
+  - alkyl magnesium halide
+  kind: reagent
+  category: organometallic
+  substrate: haloalkanes
+  reagents:
+  - Mg
+  cues:
+  - RMgX
+  - CH3MgBr
+  - CH3MgI
+  - C2H5MgBr
+  conditions: dry ether
+  product: alkyl magnesium halide (RMgX)
+  key_points:
+  - Grignard reagents react with any source of proton (even water, alcohols, amines) to give hydrocarbons, so moisture must be avoided.
+  source:
+    chapter: lech201
+    quote: These reagents are obtained by the reaction of haloalkanes with magnesium metal in dry ether.
+    page: 180
+    section: 6.7.1 Reactions of Haloalkanes (1)Nucleophilic substitution reactions
+  extra_sources:
+  - chapter: lech201
+    quote: Grignard reagents are highly reactive and react with any source of proton to give hydrocarbons. Even water, alcohols, amines are sufficiently acidic to convert them to corresponding hydrocarbons.
+    page: 181
+    section: 6.7.1 Reactions of Haloalkanes (1)Nucleophilic substitution reactions
+  verified: false
+
+- id: sandmeyer
+  name: Sandmeyer reaction
+  aliases:
+  - Sandmeyer
+  - Sandmeyer's reaction
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium salt
+  reagents:
+  - CuCl
+  - CuBr
+  - CuCN
+  cues:
+  - CuCN
+  - Cu2Cl2
+  - Cu2Br2
+  - Cu2(CN)2
+  conditions: Cu(I) ion
+  product: aryl chloride, aryl bromide or aryl cyanide (diazonium group replaced by Cl, Br or CN)
+  key_points:
+  - The yield in Sandmeyer reaction is better than in Gattermann reaction.
+  source:
+    chapter: lech204
+    quote: nucleophiles can easily be introduced in the benzene ring in the presence of Cu(I) ion. This reaction is called Sandmeyer reaction.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources:
+  - chapter: lech201
+    quote: Mixing the solution of freshly prepared diazonium salt with cuprous chloride or cuprous bromide results in the replacement of the diazonium group by –Cl or –Br.
+    page: 166
+    section: 6.5 Preparation of Haloarenes
+  - chapter: lech204
+    quote: The yield in Sandmeyer reaction is found to be better than Gattermann reaction.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  verified: false
+
+- id: gattermann
+  name: Gattermann reaction
+  aliases:
+  - Gatterman reaction
+  - Gattermann
+  - Gatterman
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium salt
+  reagents:
+  - HCl or HBr
+  - Cu powder
+  cues:
+  - Cu/HCl
+  - Cu/HBr
+  - copper powder
+  conditions: copper powder with the corresponding halogen acid
+  product: aryl chloride or aryl bromide
+  key_points:
+  - Gives a lower yield than Sandmeyer reaction.
+  - Not the same as Gattermann-Koch reaction (CO and HCl with anhydrous AlCl3, which gives benzaldehyde).
+  source:
+    chapter: lech204
+    quote: chlorine or bromine can also be introduced in the benzene ring by treating the diazonium salt solution with corresponding halogen acid in the presence of copper powder. This is referred as Gatterman reaction.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: diazonium_iodide
+  name: Replacement of diazonium group by iodide
+  aliases:
+  - diazonium salt with KI
+  - iodobenzene from diazonium salt
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium salt
+  reagents:
+  - KI
+  cues: []
+  conditions: no cuprous halide needed
+  product: iodobenzene (aryl iodide)
+  key_points:
+  - Iodine is not easily introduced into the benzene ring directly.
+  source:
+    chapter: lech204
+    quote: when the diazonium salt solution is treated with potassium iodide, iodobenzene is formed.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources:
+  - chapter: lech201
+    quote: Replacement of the diazonium group by iodine does not require the presence of cuprous halide and is done simply by shaking the diazonium salt with potassium iodide.
+    page: 166
+    section: 6.5 Preparation of Haloarenes
+  verified: false
+
+- id: diazonium_fluoride
+  name: Replacement of diazonium group by fluoride
+  aliases:
+  - Balz-Schiemann reaction
+  - Balz Schiemann
+  - fluoroboric acid
+  - HBF4
+  - aryl fluoride from diazonium salt
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium chloride
+  reagents:
+  - HBF4 (fluoroboric acid)
+  cues:
+  - HBF4
+  - fluoroboric acid
+  conditions: the precipitated diazonium fluoroborate is heated
+  product: aryl fluoride
+  key_points: []
+  source:
+    chapter: lech204
+    quote: When arenediazonium chloride is treated with fluoroboric acid, arene diazonium fluoroborate is precipitated which on heating decomposes to yield aryl fluoride.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: diazonium_reduction
+  name: Replacement of diazonium group by hydrogen
+  aliases:
+  - diazonium salt with ethanol
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium salt
+  reagents:
+  - H3PO2 (hypophosphorous acid)
+  - ethanol
+  cues: []
+  conditions: mild reducing agents
+  product: arene
+  key_points:
+  - The reducing agents are themselves oxidised to phosphorous acid and ethanal, respectively.
+  source:
+    chapter: lech204
+    quote: Certain mild reducing agents like hypophosphorous acid (phosphinic acid) or ethanol reduce diazonium salts to arenes and themselves get oxidised to phosphorous acid and ethanal, respectively.
+    page: 275
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: diazonium_hydrolysis
+  name: Replacement of diazonium group by hydroxyl
+  aliases:
+  - phenol from diazonium salt
+  - diazonium salt hydrolysis
+  kind: reaction
+  category: diazonium_replacement
+  substrate: arenediazonium salt solution
+  reagents:
+  - water
+  cues: []
+  conditions: temperature allowed to rise to 283 K
+  product: phenol
+  key_points: []
+  source:
+    chapter: lech204
+    quote: If the temperature of the diazonium salt solution is allowed to rise upto 283 K, the salt gets hydrolysed to phenol.
+    page: 276
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: diazotisation
+  name: Diazotisation
+  aliases:
+  - diazotization
+  - diazonium salt preparation
+  kind: reaction
+  category: diazonium_formation
+  substrate: primary aromatic amines
+  reagents:
+  - NaNO2
+  - HCl
+  cues:
+  - NaNO2
+  conditions: 273-278 K; nitrous acid produced in the reaction mixture
+  product: arenediazonium salt
+  key_points:
+  - The diazonium salt is unstable, so it is not generally stored and is used immediately after preparation.
+  source:
+    chapter: lech204
+    quote: The conversion of primary aromatic amines into diazonium salts is known as diazotisation.
+    page: 274
+    section: 9.7 Benzenediazonium chloride is prepared by the reaction of aniline with Method of Preparation of Diazoniun Salts
+  extra_sources:
+  - chapter: lech204
+    quote: Due to its instability, the diazonium salt is not generally stored and is used immediately after its preparation.
+    page: 274
+    section: 9.7 Benzenediazonium chloride is prepared by the reaction of aniline with Method of Preparation of Diazoniun Salts
+  verified: false
+
+- id: azo_coupling
+  name: Coupling reaction
+  aliases:
+  - azo coupling
+  - diazo coupling
+  - p-hydroxyazobenzene
+  - p-aminoazobenzene
+  match_name: false
+  kind: reaction
+  category: diazonium_formation
+  substrate: benzene diazonium chloride with phenol or aniline
+  reagents:
+  - phenol
+  - aniline
+  cues:
+  - p-hydroxyazobenzene
+  - p-aminoazobenzene
+  conditions: coupling at the para position
+  product: azo compounds (p-hydroxyazobenzene with phenol, p-aminoazobenzene with aniline)
+  key_points:
+  - The diazo group is retained; the azo products are often coloured and used as dyes.
+  - It is an electrophilic substitution reaction.
+  source:
+    chapter: lech204
+    quote: Benzene diazonium chloride reacts with phenol in which the phenol molecule at its para position is coupled with the diazonium salt to form p-hydroxyazobenzene. This type of reaction is known as coupling reaction.
+    page: 276
+    section: 9.9 The reactions of diazonium salts can be broadly divided into two Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: hydroboration_oxidation
+  name: Hydroboration-oxidation
+  aliases:
+  - hydroboration
+  - hydroboration oxidation
+  kind: reaction
+  category: alcohol_preparation
+  substrate: alkenes
+  reagents:
+  - B2H6 (diborane)
+  - H2O2
+  - aqueous NaOH
+  cues: []
+  conditions: trialkyl borane is oxidised by H2O2 in aqueous NaOH
+  product: alcohols (looks like addition of water opposite to Markovnikov's rule)
+  key_points:
+  - Boron attaches to the sp2 carbon carrying the greater number of hydrogen atoms.
+  source:
+    chapter: lech202
+    quote: Diborane (BH3)2 reacts with alkenes to give trialkyl boranes as addition product. This is oxidised to alcohol by hydrogen peroxide in the presence of aqueous sodium hydroxide.
+    page: 200
+    section: 7.4.1 Preparation of Alcohols
+  extra_sources:
+  - chapter: lech202
+    quote: looks as if it has been formed by the addition of water to the alkene in a way opposite to the Markovnikov’s rule.
+    page: 200
+    section: 7.4.1 Preparation of Alcohols
+  verified: false
+
+- id: cumene_process
+  name: Phenol from cumene
+  aliases:
+  - cumene process
+  - cumene hydroperoxide
+  kind: process
+  category: phenol_preparation
+  substrate: cumene (isopropylbenzene)
+  reagents:
+  - air (O2)
+  - dilute acid
+  cues:
+  - cumene hydroperoxide
+  conditions: oxidation to cumene hydroperoxide, then dilute acid
+  product: phenol and acetone (acetone is a by-product)
+  key_points:
+  - Most of the worldwide production of phenol is from cumene.
+  source:
+    chapter: lech202
+    quote: Cumene (isopropylbenzene) is oxidised in the presence of air to cumene hydroperoxide. It is converted to phenol and acetone by treating it with dilute acid.
+    page: 202
+    section: 7.4.2 Preparation of Phenols
+  extra_sources: []
+  verified: false
+
+- id: lucas_test
+  name: Lucas test
+  aliases:
+  - Lucas reagent
+  - Lucas
+  kind: test
+  category: alcohol_test
+  substrate: alcohols (primary, secondary, tertiary)
+  reagents:
+  - conc. HCl
+  - ZnCl2
+  cues:
+  - ZnCl2
+  conditions: room temperature
+  product: alkyl halides, seen as turbidity
+  key_points:
+  - Tertiary alcohols give turbidity immediately.
+  - Primary alcohols do not produce turbidity at room temperature.
+  source:
+    chapter: lech202
+    quote: Alcohols are soluble in Lucas reagent (conc. HCl and ZnCl2) while their halides are immiscible and produce turbidity in solution.
+    page: 208
+    section: 7.4.4 Chemical Reactions
+  extra_sources:
+  - chapter: lech202
+    quote: In case of tertiary alcohols, turbidity is produced immediately as they form the halides easily. Primary alcohols do not produce turbidity at room temperature.
+    page: 208
+    section: 7.4.4 Chemical Reactions
+  verified: false
+
+- id: pcc
+  name: Pyridinium chlorochromate (PCC)
+  aliases:
+  - PCC
+  - pyridinium chlorochromate
+  kind: reagent
+  category: oxidising_reagent
+  substrate: primary alcohols
+  reagents:
+  - PCC (CrO3 with pyridine and HCl)
+  cues:
+  - PCC
+  - pyridinium chlorochromate
+  conditions: ''
+  product: aldehydes in good yield
+  key_points: []
+  source:
+    chapter: lech202
+    quote: A better reagent for oxidation of primary alcohols to aldehydes in good yield is pyridinium chlorochromate (PCC), a complex of chromium trioxide with pyridine and HCl.
+    page: 210
+    section: 7.4.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: jones_reagent
+  name: Jones reagent
+  aliases:
+  - Jones oxidation
+  - CrO3 in acid
+  kind: reagent
+  category: oxidising_reagent
+  substrate: primary alcohols
+  reagents:
+  - CrO3 in acidic media
+  cues: []
+  conditions: acidic media
+  product: carboxylic acids
+  key_points: []
+  source:
+    chapter: lech203
+    quote: and chromium trioxide (CrO3) in acidic media (Jones reagent).
+    page: 245
+    section: 8.7 Some important methods of preparation of carboxylic acids are as follows. Methods of Preparation of Carboxylic Acids
+  extra_sources:
+  - chapter: lech203
+    quote: Primary alcohols are readily oxidised to carboxylic acids with common oxidising agents such as potassium permanganate (KMnO4) in neutral, acidic or alkaline media or by potassium dichromate (K2Cr2O7)
+    page: 245
+    section: 8.7 Some important methods of preparation of carboxylic acids are as follows. Methods of Preparation of Carboxylic Acids
+  verified: false
+
+- id: kolbe_reaction
+  name: Kolbe's reaction
+  aliases:
+  - Kolbe reaction
+  - Kolbe-Schmitt reaction
+  - Kolbe Schmitt
+  kind: reaction
+  category: phenol_reaction
+  substrate: phenol (as phenoxide ion, made with NaOH)
+  reagents:
+  - NaOH
+  - CO2
+  cues: []
+  conditions: CO2 acts as a weak electrophile
+  product: ortho-hydroxybenzoic acid (salicylic acid) as the main product
+  key_points:
+  - Not the same as Kolbe electrolysis (electrolysis of carboxylate salts to hydrocarbons).
+  source:
+    chapter: lech202
+    quote: Hence, it undergoes electrophilic substitution with carbon dioxide, a weak electrophile. Ortho hydroxybenzoic acid is formed as the main reaction product.
+    page: 212
+    section: 7.4.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: reimer_tiemann
+  name: Reimer-Tiemann reaction
+  aliases:
+  - Reimer Tiemann
+  - Reimer–Tiemann reaction
+  kind: reaction
+  category: phenol_reaction
+  substrate: phenol
+  reagents:
+  - CHCl3
+  - NaOH
+  cues:
+  - CHCl3
+  conditions: alkali; intermediate substituted benzal chloride is hydrolysed
+  product: salicylaldehyde (–CHO introduced at the ortho position)
+  key_points: []
+  source:
+    chapter: lech202
+    quote: On treating phenol with chloroform in the presence of sodium hydroxide, a –CHO group is introduced at ortho position of benzene ring. This reaction is known as Reimer - Tiemann reaction.
+    page: 213
+    section: 7.4.4 Chemical Reactions
+  extra_sources:
+  - chapter: lech202
+    quote: The intermediate substituted benzal chloride is hydrolysed in the presence of alkali to produce salicylaldehyde.
+    page: 213
+    section: 7.4.4 Chemical Reactions
+  verified: false
+
+- id: phenol_bromine_water
+  name: Bromination of phenol with bromine water
+  aliases:
+  - bromine water test for phenol
+  - 2,4,6-tribromophenol
+  kind: reaction
+  category: phenol_reaction
+  substrate: phenol
+  reagents:
+  - bromine water
+  cues: []
+  conditions: ''
+  product: 2,4,6-tribromophenol (white precipitate)
+  key_points: []
+  source:
+    chapter: lech202
+    quote: treated with bromine water, 2,4,6-tribromophenol is formed as white precipitate.
+    page: 212
+    section: 7.4.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: phenol_zinc_dust
+  name: Phenol with zinc dust
+  aliases:
+  - zinc dust distillation of phenol
+  kind: reaction
+  category: phenol_reaction
+  substrate: phenol
+  reagents:
+  - Zn dust
+  cues:
+  - zinc dust
+  - Zn dust
+  conditions: heating
+  product: benzene
+  key_points: []
+  source:
+    chapter: lech202
+    quote: Phenol is converted to benzene on heating with zinc dust.
+    page: 213
+    section: 7.4.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: phenol_oxidation
+  name: Oxidation of phenol with chromic acid
+  aliases:
+  - benzoquinone from phenol
+  kind: reaction
+  category: phenol_reaction
+  substrate: phenol
+  reagents:
+  - chromic acid
+  cues: []
+  conditions: ''
+  product: benzoquinone (a conjugated diketone)
+  key_points: []
+  source:
+    chapter: lech202
+    quote: Oxidation of phenol with chromic acid produces a conjugated diketone known as benzoquinone.
+    page: 213
+    section: 7.4.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: williamson
+  name: Williamson synthesis
+  aliases:
+  - Williamson ether synthesis
+  - Williamson
+  kind: reaction
+  category: ether_preparation
+  substrate: alkyl halide
+  reagents:
+  - sodium alkoxide
+  cues:
+  - sodium alkoxide
+  - RONa
+  - CH3ONa
+  - C2H5ONa
+  conditions: SN2 attack of alkoxide ion on a primary alkyl halide
+  product: symmetrical or unsymmetrical ethers
+  key_points:
+  - Better results with primary alkyl halides; with a tertiary alkyl halide an alkene is the only product and no ether is formed.
+  source:
+    chapter: lech202
+    quote: It is an important laboratory method for the preparation of symmetrical and unsymmetrical ethers. In this method, an alkyl halide is allowed to react with sodium alkoxide.
+    page: 215
+    section: 7.6.1 Preparation of Ethers 1. By dehydration of alcohols
+  extra_sources:
+  - chapter: lech202
+    quote: If a tertiary alkyl halide is used, an alkene is the only reaction product and no ether is formed.
+    page: 216
+    section: 7.6.1 Preparation of Ethers 1. By dehydration of alcohols
+  verified: false
+
+- id: rosenmund
+  name: Rosenmund reduction
+  aliases:
+  - Rosenmund
+  - Rosenmund reaction
+  kind: reaction
+  category: aldehyde_preparation
+  substrate: acyl chloride (acid chloride)
+  reagents:
+  - H2
+  - Pd on BaSO4
+  cues:
+  - Pd-BaSO4
+  - Pd/BaSO4
+  conditions: catalytic hydrogenation over palladium on barium sulphate
+  product: aldehyde
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Acyl chloride (acid chloride) is hydrogenated over catalyst, palladium on barium sulphate. This reaction is called Rosenmund reduction.
+    page: 232
+    section: 8.2.1 Preparation of Aldehydes and Ketones 2. By dehydrogenation of alcohols
+  extra_sources: []
+  verified: false
+
+- id: stephen
+  name: Stephen reaction
+  aliases:
+  - Stephen reduction
+  - Stephens reaction
+  kind: reaction
+  category: aldehyde_preparation
+  substrate: nitriles
+  reagents:
+  - SnCl2
+  - HCl
+  cues:
+  - SnCl2
+  - stannous chloride
+  conditions: reduction to imine, then hydrolysis
+  product: aldehyde
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Nitriles are reduced to corresponding imine with stannous chloride in the presence of hydrochloric acid, which on hydrolysis give corresponding aldehyde. This reaction is called Stephen reaction.
+    page: 232
+    section: 8.2.2 Preparation of Aldehydes 2. From nitriles and esters
+  extra_sources: []
+  verified: false
+
+- id: dibal_h
+  name: DIBAL-H reduction
+  aliases:
+  - DIBAL-H
+  - diisobutylaluminium hydride
+  - DIBAL
+  kind: reagent
+  category: aldehyde_preparation
+  substrate: nitriles and esters
+  reagents:
+  - DIBAL-H
+  cues:
+  - DIBAL-H
+  - DIBAL
+  conditions: followed by hydrolysis
+  product: aldehydes
+  key_points: []
+  source:
+    chapter: lech203
+    quote: selectively reduced by diisobutylaluminium hydride, (DIBAL-H) to imines followed by hydrolysis to aldehydes
+    page: 232
+    section: 8.2.2 Preparation of Aldehydes 2. From nitriles and esters
+  extra_sources:
+  - chapter: lech203
+    quote: Similarly, esters are also reduced to aldehydes with DIBAL-H.
+    page: 232
+    section: 8.2.2 Preparation of Aldehydes 2. From nitriles and esters
+  verified: false
+
+- id: etard
+  name: Etard reaction
+  aliases:
+  - Etard
+  - Étard reaction
+  - chromyl chloride
+  kind: reaction
+  category: aldehyde_preparation
+  substrate: toluene and its derivatives (methylbenzene)
+  reagents:
+  - CrO2Cl2 (chromyl chloride)
+  cues:
+  - CrO2Cl2
+  - chromyl chloride
+  conditions: chromium complex is hydrolysed
+  product: benzaldehyde (or substituted benzaldehyde)
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Chromyl chloride oxidises methyl group to a chromium complex, which on hydrolysis gives corresponding benzaldehyde. This reaction is called Etard reaction.
+    page: 232
+    section: 8.2.2 Preparation of Aldehydes 2. From nitriles and esters
+  extra_sources: []
+  verified: false
+
+- id: gattermann_koch
+  name: Gattermann-Koch reaction
+  aliases:
+  - Gatterman-Koch reaction
+  - Gattermann Koch
+  - Gatterman Koch
+  kind: reaction
+  category: aldehyde_preparation
+  substrate: benzene or its derivative
+  reagents:
+  - CO
+  - HCl
+  - anhydrous AlCl3 or CuCl
+  cues:
+  - CO and HCl
+  - CO, HCl
+  conditions: ''
+  product: benzaldehyde or substituted benzaldehyde
+  key_points:
+  - Not the same as Gattermann reaction (diazonium salt with halogen acid and copper powder).
+  source:
+    chapter: lech203
+    quote: When benzene or its derivative is treated with carbon monoxide and hydrogen chloride in the presence of anhydrous aluminium chloride or cuprous chloride, it gives benzaldehyde or substituted benzaldehyde.
+    page: 233
+    section: 8.2.2 Preparation of Aldehydes 2. From nitriles and esters
+  extra_sources: []
+  verified: false
+
+- id: alkyne_hydration
+  name: Hydration of alkynes
+  aliases:
+  - hydration of ethyne
+  - HgSO4 hydration
+  kind: reaction
+  category: aldehyde_preparation
+  substrate: alkynes
+  reagents:
+  - H2O
+  - H2SO4
+  - HgSO4
+  cues:
+  - HgSO4
+  conditions: ''
+  product: acetaldehyde from ethyne; ketones from all other alkynes
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Addition of water to ethyne in the presence of H2SO4 and HgSO4 gives acetaldehyde. All other alkynes give ketones in this reaction
+    page: 232
+    section: 8.2.1 Preparation of Aldehydes and Ketones 2. By dehydrogenation of alcohols
+  extra_sources: []
+  verified: false
+
+- id: friedel_crafts_acylation
+  name: Friedel-Crafts acylation
+  aliases:
+  - Friedel Crafts acylation
+  - Friedel-Crafts acylation reaction
+  kind: reaction
+  category: arene_substitution
+  substrate: benzene or substituted benzene
+  reagents:
+  - acyl chloride (or acid anhydride)
+  - anhydrous AlCl3
+  cues: []
+  conditions: Lewis acid
+  product: aryl ketone (acyl benzene)
+  key_points:
+  - Aromatic carboxylic acids do not undergo Friedel-Crafts reaction.
+  source:
+    chapter: lech203
+    quote: When benzene or substituted benzene is treated with acid chloride in the presence of anhydrous aluminium chloride, it affords the corresponding ketone. This reaction is known as Friedel-Crafts acylation reaction.
+    page: 234
+    section: 8.2.3 Preparation of Ketones 1. From acyl chlorides
+  extra_sources:
+  - chapter: lech203
+    quote: They however, do not undergo Friedel-Crafts reaction (because the carboxyl group is deactivating and the catalyst aluminium chloride (Lewis acid) gets bonded to the carboxyl group).
+    page: 254
+    section: 8.9.4 Substitution Reactions in the Hydrocarbon Part 1. Halogenation
+  verified: false
+
+- id: friedel_crafts_alkylation
+  name: Friedel-Crafts alkylation
+  aliases:
+  - Friedel Crafts alkylation
+  - Friedel-Crafts alkylation reaction
+  kind: reaction
+  category: arene_substitution
+  substrate: benzene
+  reagents:
+  - alkyl halide
+  - anhydrous AlCl3
+  cues: []
+  conditions: ''
+  product: alkylbenzene
+  key_points: []
+  source:
+    chapter: kech203
+    quote: When benzene is treated with an alkyl halide in the presence of anhydrous aluminium chloride, alkylbenene is formed.
+    page: 322
+    section: 9.5.5 Properties
+  extra_sources: []
+  verified: false
+
+- id: nitration_benzene
+  name: Nitration of benzene
+  aliases:
+  - nitration
+  - nitrating mixture
+  - nitronium ion
+  kind: reaction
+  category: arene_substitution
+  substrate: benzene
+  reagents:
+  - conc. HNO3
+  - conc. H2SO4
+  cues:
+  - nitrating mixture
+  - nitronium
+  conditions: heating with nitrating mixture
+  product: nitrobenzene
+  key_points:
+  - The electrophile is the nitronium ion; in its generation sulphuric acid acts as an acid and nitric acid as a base.
+  source:
+    chapter: kech203
+    quote: A nitro group is introduced into benzene ring when benzene is heated with a mixture of concentrated nitric acid and concentrated sulphuric acid (nitrating mixture).
+    page: 322
+    section: 9.5.5 Properties
+  extra_sources:
+  - chapter: kech203
+    quote: It is interesting to note that in the process of generation of nitronium ion, sulphuric acid serves as an acid and nitric acid as a base.
+    page: 323
+    section: 9.5.5 Properties
+  verified: false
+
+- id: clemmensen
+  name: Clemmensen reduction
+  aliases:
+  - Clemmensen
+  - Clemensen reduction
+  - Zn-Hg/HCl
+  kind: reaction
+  category: carbonyl_reduction
+  substrate: aldehydes and ketones
+  reagents:
+  - Zn-Hg (zinc amalgam)
+  - conc. HCl
+  cues:
+  - Zn-Hg
+  - Zn(Hg)
+  - zinc amalgam
+  - zinc-amalgam
+  conditions: acidic
+  product: C=O reduced to CH2 (hydrocarbon)
+  key_points: []
+  source:
+    chapter: lech203
+    quote: The carbonyl group of aldehydes and ketones is reduced to CH2 group on treatment with zinc- amalgam and concentrated hydrochloric acid [Clemmensen reduction]
+    page: 238
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: wolff_kishner
+  name: Wolff-Kishner reduction
+  aliases:
+  - Wolff Kishner
+  - Wolf-Kishner reduction
+  - hydrazine and KOH
+  kind: reaction
+  category: carbonyl_reduction
+  substrate: aldehydes and ketones
+  reagents:
+  - NH2NH2 (hydrazine)
+  - NaOH or KOH
+  cues:
+  - NH2NH2
+  conditions: heating in a high boiling solvent such as ethylene glycol
+  product: C=O reduced to CH2 (hydrocarbon)
+  key_points: []
+  source:
+    chapter: lech203
+    quote: or with hydrazine followed by heating with sodium or potassium hydroxide in high boiling solvent such as ethylene glycol (Wolff-Kishner reduction).
+    page: 239
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: tollens_test
+  name: Tollens' test
+  aliases:
+  - Tollens test
+  - Tollen's test
+  - Tollens reagent
+  - Tollens' reagent
+  - silver mirror test
+  - ammoniacal silver nitrate
+  kind: test
+  category: carbonyl_test
+  substrate: aldehydes
+  reagents:
+  - ammoniacal silver nitrate (Tollens' reagent)
+  cues:
+  - ammoniacal silver nitrate
+  - silver mirror
+  conditions: warming, freshly prepared reagent, alkaline medium
+  product: silver mirror; aldehyde oxidised to carboxylate anion
+  key_points:
+  - Used to distinguish aldehydes from ketones.
+  source:
+    chapter: lech203
+    quote: On warming an aldehyde with freshly prepared ammoniacal silver nitrate solution (Tollens’ reagent), a bright silver mirror is produced due to the formation of silver metal.
+    page: 239
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: fehling_test
+  name: Fehling's test
+  aliases:
+  - Fehling test
+  - Fehling's reagent
+  - Fehling solution
+  - Fehlings test
+  kind: test
+  category: carbonyl_test
+  substrate: aldehydes (not aromatic aldehydes)
+  reagents:
+  - Fehling solution A (aqueous CuSO4)
+  - Fehling solution B (alkaline sodium potassium tartrate)
+  cues:
+  - Rochelle salt
+  - reddish brown precipitate
+  conditions: heating
+  product: reddish brown precipitate; aldehyde oxidised to carboxylate anion
+  key_points:
+  - Aromatic aldehydes do not respond to this test.
+  source:
+    chapter: lech203
+    quote: On heating an aldehyde with Fehling’s reagent, a reddish brown precipitate is obtained. Aldehydes are oxidised to corresponding carboxylate anion. Aromatic aldehydes do not respond to this test.
+    page: 239
+    section: 8.4 Chemical Reactions
+  extra_sources:
+  - chapter: lech203
+    quote: Fehling solution A is aqueous copper sulphate and Fehling solution B is alkaline sodium potassium tartarate (Rochelle salt).
+    page: 239
+    section: 8.4 Chemical Reactions
+  verified: false
+
+- id: haloform
+  name: Haloform reaction (iodoform test)
+  aliases:
+  - iodoform test
+  - iodoform reaction
+  - haloform
+  - NaOI
+  - sodium hypoiodite
+  kind: test
+  category: carbonyl_test
+  substrate: methyl ketones (CH3CO group) and CH3CH(OH) group
+  reagents:
+  - sodium hypohalite (NaOI for iodoform)
+  cues:
+  - NaOI
+  - NaOCl
+  - hypoiodite
+  - hypohalite
+  - iodoform
+  - I2/NaOH
+  - NaOH/I2
+  conditions: ''
+  product: haloform (iodoform, yellow precipitate) and the sodium salt of an acid with one carbon less
+  key_points:
+  - Does not affect a carbon-carbon double bond.
+  source:
+    chapter: lech203
+    quote: Iodoform reaction with sodium hypoiodite is also used for detection of CH3CO group or CH3CH(OH) group which produces CH3CO group on oxidation.
+    page: 240
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: aldol
+  name: Aldol condensation
+  aliases:
+  - aldol reaction
+  - aldol
+  - ketol
+  kind: reaction
+  category: carbonyl_condensation
+  substrate: aldehydes and ketones with at least one α-hydrogen
+  reagents:
+  - dilute alkali
+  cues: []
+  conditions: dilute alkali as catalyst
+  product: β-hydroxy aldehyde (aldol) or β-hydroxy ketone (ketol), which lose water to give α,β-unsaturated carbonyl compounds
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Aldehydes and ketones having at least one α-hydrogen undergo a reaction in the presence of dilute alkali as catalyst to form β-hydroxy aldehydes (aldol) or β-hydroxy ketones (ketol), respectively. This is known as Aldol reaction.
+    page: 241
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: cross_aldol
+  name: Cross aldol condensation
+  aliases:
+  - cross aldol
+  - crossed aldol
+  kind: reaction
+  category: carbonyl_condensation
+  substrate: two different aldehydes and/or ketones
+  reagents:
+  - dilute alkali
+  cues: []
+  conditions: ''
+  product: a mixture of four products if both have α-hydrogen atoms
+  key_points: []
+  source:
+    chapter: lech203
+    quote: When aldol condensation is carried out between two different aldehydes and / or ketones, it is called cross aldol condensation. If both of them contain a-hydrogen atoms, it gives a mixture of four products.
+    page: 242
+    section: 8.4 Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: cannizzaro
+  name: Cannizzaro reaction
+  aliases:
+  - Cannizaro reaction
+  - Cannizzaro
+  kind: reaction
+  category: carbonyl_condensation
+  substrate: aldehydes with no α-hydrogen
+  reagents:
+  - concentrated alkali
+  cues:
+  - concentrated alkali
+  - conc. NaOH
+  - conc. KOH
+  conditions: heating
+  product: alcohol and carboxylic acid salt (disproportionation)
+  key_points:
+  - One molecule of the aldehyde is reduced to alcohol while another is oxidised to carboxylic acid salt.
+  source:
+    chapter: lech203
+    quote: Aldehydes which do not have an a-hydrogen atom, undergo self oxidation and reduction (disproportionation) reaction on heating with concentrated alkali.
+    page: 242
+    section: 8.4 Chemical Reactions
+  extra_sources:
+  - chapter: lech203
+    quote: In this reaction, one molecule of the aldehyde is reduced to alcohol while another is oxidised to carboxylic acid salt.
+    page: 242
+    section: 8.4 Chemical Reactions
+  verified: false
+
+- id: decarboxylation
+  name: Decarboxylation with soda lime
+  aliases:
+  - decarboxylation
+  - sodalime
+  - soda lime
+  kind: reaction
+  category: carboxylic_acid_reaction
+  substrate: sodium salts of carboxylic acids
+  reagents:
+  - soda lime (NaOH and CaO, 3:1)
+  cues:
+  - soda lime
+  - sodalime
+  - NaOH/CaO
+  conditions: heating
+  product: hydrocarbon (alkane) with one carbon atom less
+  key_points: []
+  source:
+    chapter: lech203
+    quote: 'Carboxylic acids lose carbon dioxide to form hydrocarbons when their sodium salts are heated with sodalime (NaOH and CaO in the ratio of 3 : 1). The reaction is known as decarboxylation.'
+    page: 253
+    section: 8.9.3 Reactions Involving –COOH Group 1. Reduction
+  extra_sources:
+  - chapter: kech203
+    quote: Sodium salts of carboxylic acids on heating with soda lime (mixture of sodium hydroxide and calcium oxide) give alkanes containing one carbon atom less than the carboxylic acid.
+    page: 301
+    section: 9.2.3 Properties Physical properties 3. From carboxylic acids
+  verified: false
+
+- id: kolbe_electrolysis
+  name: Kolbe electrolysis
+  aliases:
+  - Kolbe's electrolytic method
+  - Kolbe electrolytic method
+  - Kolbe's electrolysis
+  kind: reaction
+  category: carboxylic_acid_reaction
+  substrate: aqueous solutions of alkali metal salts of carboxylic acids
+  reagents:
+  - electrolysis
+  cues: []
+  conditions: electrolysis of the aqueous solution
+  product: hydrocarbon with twice the number of carbon atoms in the alkyl group of the acid
+  key_points:
+  - Not the same as Kolbe's reaction (phenoxide with CO2 giving salicylic acid).
+  source:
+    chapter: lech203
+    quote: Alkali metal salts of carboxylic acids also undergo decarboxylation on electrolysis of their aqueous solutions and form hydrocarbons having twice the number of carbon atoms present in the alkyl group of the acid. The reaction is known as Kolbe electrolysis
+    page: 253
+    section: 8.9.3 Reactions Involving –COOH Group 1. Reduction
+  extra_sources: []
+  verified: false
+
+- id: hvz
+  name: Hell-Volhard-Zelinsky reaction
+  aliases:
+  - HVZ reaction
+  - HVZ
+  - Hell Volhard Zelinsky
+  - Hell-Volhard Zelinsky reaction
+  kind: reaction
+  category: carboxylic_acid_reaction
+  substrate: carboxylic acids with an α-hydrogen
+  reagents:
+  - Cl2 or Br2
+  - red phosphorus (small amount)
+  cues:
+  - Br2/P
+  - Cl2/P
+  conditions: ''
+  product: α-halocarboxylic acids
+  key_points: []
+  source:
+    chapter: lech203
+    quote: Carboxylic acids having an α-hydrogen are halogenated at the α-position on treatment with chlorine or bromine in the presence of small amount of red phosphorus to give α-halocarboxylic acids. The reaction is known as Hell-Volhard-Zelinsky reaction.
+    page: 253
+    section: 8.9.4 Substitution Reactions in the Hydrocarbon Part 1. Halogenation
+  extra_sources: []
+  verified: false
+
+- id: acid_reduction
+  name: Reduction of carboxylic acids
+  aliases:
+  - diborane reduction of acids
+  - LiAlH4 reduction of carboxylic acids
+  match_name: false
+  kind: reaction
+  category: carboxylic_acid_reaction
+  substrate: carboxylic acids
+  reagents:
+  - LiAlH4
+  - B2H6 (diborane)
+  cues: []
+  conditions: ''
+  product: primary alcohols
+  key_points:
+  - Diborane does not easily reduce ester, nitro or halo groups.
+  - Sodium borohydride does not reduce the carboxyl group.
+  source:
+    chapter: lech203
+    quote: Carboxylic acids are reduced to primary alcohols by lithium aluminium hydride or better with diborane.
+    page: 253
+    section: 8.9.3 Reactions Involving –COOH Group 1. Reduction
+  extra_sources:
+  - chapter: lech203
+    quote: Diborane does not easily reduce functional groups such as ester, nitro, halo, etc. Sodium borohydride does not reduce the carboxyl group.
+    page: 253
+    section: 8.9.3 Reactions Involving –COOH Group 1. Reduction
+  verified: false
+
+- id: thionyl_chloride
+  name: Acid chlorides with thionyl chloride
+  aliases:
+  - SOCl2
+  - thionyl chloride
+  kind: reagent
+  category: carboxylic_acid_reaction
+  substrate: carboxylic acids
+  reagents:
+  - SOCl2
+  - PCl5
+  - PCl3
+  cues:
+  - SOCl2
+  - thionyl chloride
+  conditions: ''
+  product: acid chlorides
+  key_points:
+  - SOCl2 is preferred because the other two products are gaseous and escape, making purification easier.
+  source:
+    chapter: lech203
+    quote: Thionyl chloride (SOCl2) is preferred because the other two products are gaseous and escape the reaction mixture making the purification of the products easier.
+    page: 252
+    section: 8.9.2 Reactions Involving Cleavage of C–OH Bond 2. Esterification
+  extra_sources: []
+  verified: false
+
+- id: hydrogenation
+  name: Catalytic hydrogenation of alkenes and alkynes
+  aliases:
+  - hydrogenation
+  kind: reaction
+  category: alkene_alkyne_reaction
+  substrate: alkenes and alkynes
+  reagents:
+  - H2
+  - Pt or Pd or Ni
+  cues: []
+  conditions: finely divided catalyst
+  product: alkanes
+  key_points:
+  - Pt and Pd catalyse the reaction at room temperature; Ni needs higher temperature and pressure.
+  source:
+    chapter: kech203
+    quote: Dihydrogen gas adds to alkenes and alkynes in the presence of finely divided catalysts like platinum, palladium or nickel to form alkanes. This process is called hydrogenation.
+    page: 300
+    section: 9.2.2 Preparation
+  extra_sources: []
+  verified: false
+
+- id: lindlar
+  name: Lindlar's catalyst reduction
+  aliases:
+  - Lindlar catalyst
+  - Lindlar's catalyst
+  - Lindlar
+  kind: reagent
+  category: alkene_alkyne_reaction
+  substrate: alkynes
+  reagents:
+  - H2
+  - palladised charcoal deactivated with sulphur compounds or quinoline
+  cues:
+  - quinoline
+  - palladised charcoal
+  conditions: partial reduction with a calculated amount of H2
+  product: cis alkenes (sodium in liquid ammonia gives trans alkenes)
+  key_points: []
+  source:
+    chapter: kech203
+    quote: Partially deactivated palladised charcoal is known as Lindlar’s catalyst. Alkenes thus obtained are having cis geometry.
+    page: 309
+    section: 9.3.4 Preparation
+  extra_sources: []
+  verified: false
+
+- id: markovnikov
+  name: Markovnikov rule
+  aliases:
+  - Markovnikov's rule
+  - Markownikoff rule
+  - Markovnikov addition
+  kind: rule
+  category: alkene_alkyne_reaction
+  substrate: unsymmetrical alkenes
+  reagents:
+  - HCl
+  - HBr
+  - HI
+  cues: []
+  excludes:
+  - peroxide
+  - H2O2
+  - ROOR
+  conditions: no peroxide
+  product: the negative part of the addendum attaches to the carbon with fewer hydrogen atoms (e.g. 2-bromopropane from propene)
+  key_points:
+  - Explained by the greater stability of the secondary carbocation.
+  source:
+    chapter: kech203
+    quote: The rule states that negative part of the addendum (adding molecule) gets attached to that carbon atom which possesses lesser number of hydrogen atoms.
+    page: 311
+    section: 9.3.5 Properties
+  extra_sources: []
+  verified: false
+
+- id: peroxide_effect
+  name: Peroxide effect (Kharash effect)
+  aliases:
+  - Kharash effect
+  - Kharasch effect
+  - anti-Markovnikov addition
+  - peroxide effect
+  kind: rule
+  category: alkene_alkyne_reaction
+  substrate: unsymmetrical alkenes such as propene
+  reagents:
+  - HBr
+  - peroxide
+  cues: []
+  conditions: in the presence of peroxide; free radical mechanism
+  product: addition contrary to the Markovnikov rule (1-bromopropane from propene)
+  key_points:
+  - Observed only with HBr, not with HCl or HI.
+  source:
+    chapter: kech203
+    quote: In the presence of peroxide, addition of HBr to unsymmetrical alkenes like propene takes place contrary to the Markovnikov rule.
+    page: 312
+    section: 9.3.5 Properties
+  extra_sources:
+  - chapter: kech203
+    quote: It may be noted that the peroxide effect is not observed in addition of HCl and HI.
+    page: 312
+    section: 9.3.5 Properties
+  verified: false
+
+- id: ozonolysis
+  name: Ozonolysis
+  aliases:
+  - ozonolysis of alkenes
+  - ozonide
+  kind: reaction
+  category: alkene_alkyne_reaction
+  substrate: alkenes
+  reagents:
+  - O3
+  - Zn-H2O
+  cues:
+  - Zn-H2O
+  - Zn/H2O
+  conditions: ozonide is cleaved by Zn-H2O
+  product: smaller molecules (aldehydes, ketones or both)
+  key_points:
+  - Useful for detecting the position of the double bond.
+  source:
+    chapter: kech203
+    quote: Ozonolysis of alkenes involves the addition of ozone molecule to alkene to form ozonide, and then cleavage of the ozonide by Zn-H2O to smaller molecules. This reaction is highly useful in detecting the position of the double bond in alkenes or other unsaturated compounds.
+    page: 313
+    section: 9.3.5 Properties
+  extra_sources: []
+  verified: false
+
+- id: baeyer_reagent
+  name: Baeyer's reagent
+  aliases:
+  - Baeyer's test
+  - Baeyer test
+  - Bayer's reagent
+  - cold dilute KMnO4
+  kind: test
+  category: alkene_alkyne_reaction
+  substrate: alkenes
+  reagents:
+  - cold, dilute, aqueous KMnO4
+  cues:
+  - cold dilute KMnO4
+  - cold, dilute KMnO4
+  conditions: cold and dilute
+  product: vicinal glycols; decolourisation of KMnO4 is a test for unsaturation
+  key_points: []
+  source:
+    chapter: kech203
+    quote: Alkenes on reaction with cold, dilute, aqueous solution of potassium permanganate (Baeyer’s reagent) produce vicinal glycols. Decolorisation of KMnO4 solution is used as a test for unsaturation.
+    page: 313
+    section: 9.3.5 Properties
+  extra_sources: []
+  verified: false
+
+- id: nitro_reduction
+  name: Reduction of nitro compounds
+  aliases:
+  - Fe/HCl reduction
+  - iron scrap and HCl
+  match_name: false
+  kind: reaction
+  category: amine_preparation
+  substrate: nitro compounds
+  reagents:
+  - H2 with Ni, Pd or Pt
+  - Fe scrap with HCl
+  cues:
+  - Fe/HCl
+  - Sn/HCl
+  - iron scrap
+  conditions: ''
+  product: amines
+  key_points:
+  - Fe scrap and HCl is preferred because FeCl2 formed is hydrolysed to release HCl, so only a small amount of HCl is needed.
+  source:
+    chapter: lech204
+    quote: Reduction with iron scrap and hydrochloric acid is preferred because FeCl2 formed gets hydrolysed to release hydrochloric acid during the reaction.
+    page: 262
+    section: 9.3 Nomenclature
+  extra_sources: []
+  verified: false
+
+- id: ammonolysis
+  name: Ammonolysis of alkyl halides
+  aliases:
+  - ammonolysis
+  - Hofmann ammonolysis
+  kind: reaction
+  category: amine_preparation
+  substrate: alkyl or benzyl halides
+  reagents:
+  - ethanolic NH3
+  cues:
+  - ethanolic NH3
+  - alcoholic NH3
+  - alc. NH3
+  conditions: sealed tube at 373 K
+  product: mixture of primary, secondary and tertiary amines and quaternary ammonium salt
+  key_points:
+  - A large excess of ammonia gives the primary amine as the major product.
+  - Order of reactivity of halides with amines is RI > RBr > RCl.
+  source:
+    chapter: lech204
+    quote: This process of cleavage of the C–X bond by ammonia molecule is known as ammonolysis.
+    page: 262
+    section: 9.3 Nomenclature
+  extra_sources:
+  - chapter: lech204
+    quote: Ammonolysis has the disadvantage of yielding a mixture of primary, secondary and tertiary amines and also a quaternary ammonium salt. However, primary amine is obtained as a major product by taking large excess of ammonia.
+    page: 263
+    section: 9.3 Nomenclature
+  verified: false
+
+- id: nitrile_reduction
+  name: Reduction of nitriles to amines
+  aliases:
+  - Mendius reduction
+  match_name: false
+  kind: reaction
+  category: amine_preparation
+  substrate: nitriles
+  reagents:
+  - LiAlH4
+  - or H2 with catalyst
+  cues: []
+  conditions: ''
+  product: primary amines with one carbon atom more than the starting amine (ascent of series)
+  key_points: []
+  source:
+    chapter: lech204
+    quote: Nitriles on reduction with lithium aluminium hydride (LiAlH4) or catalytic hydrogenation produce primary amines. This reaction is used for ascent of amine series
+    page: 263
+    section: 9.3 Nomenclature
+  extra_sources: []
+  verified: false
+
+- id: gabriel
+  name: Gabriel phthalimide synthesis
+  aliases:
+  - Gabriel synthesis
+  - Gabriel phthalimide
+  - phthalimide
+  kind: reaction
+  category: amine_preparation
+  substrate: phthalimide
+  reagents:
+  - ethanolic KOH
+  - alkyl halide
+  - alkaline hydrolysis
+  cues:
+  - phthalimide
+  conditions: potassium phthalimide heated with alkyl halide, then alkaline hydrolysis
+  product: primary amines
+  key_points:
+  - Aromatic primary amines cannot be prepared by this method because aryl halides do not undergo nucleophilic substitution with the phthalimide anion.
+  source:
+    chapter: lech204
+    quote: Phthalimide on treatment with ethanolic potassium hydroxide forms potassium salt of phthalimide which on heating with alkyl halide followed by alkaline hydrolysis produces the corresponding primary amine.
+    page: 264
+    section: 9.3 Nomenclature
+  extra_sources:
+  - chapter: lech204
+    quote: Aromatic primary amines cannot be prepared by this method because aryl halides do not undergo nucleophilic substitution with the anion formed by phthalimide.
+    page: 264
+    section: 9.3 Nomenclature
+  verified: false
+
+- id: hoffmann_bromamide
+  name: Hoffmann bromamide degradation
+  aliases:
+  - Hofmann bromamide degradation
+  - Hoffmann degradation
+  - Hofmann rearrangement
+  - bromamide reaction
+  kind: reaction
+  category: amine_preparation
+  substrate: amides
+  reagents:
+  - Br2
+  - NaOH (aqueous or ethanolic)
+  cues:
+  - Br2/NaOH
+  - Br2 and NaOH
+  - NaOBr
+  conditions: ''
+  product: primary amine with one carbon less than the amide
+  key_points:
+  - An alkyl or aryl group migrates from the carbonyl carbon to the nitrogen atom.
+  source:
+    chapter: lech204
+    quote: Hoffmann developed a method for preparation of primary amines by treating an amide with bromine in an aqueous or ethanolic solution of sodium hydroxide.
+    page: 264
+    section: 9.3 Nomenclature
+  extra_sources:
+  - chapter: lech204
+    quote: The amine so formed contains one carbon less than that present in the amide.
+    page: 264
+    section: 9.3 Nomenclature
+  verified: false
+
+- id: carbylamine
+  name: Carbylamine reaction
+  aliases:
+  - isocyanide test
+  - carbylamine test
+  - carbylamine
+  kind: test
+  category: amine_test
+  substrate: primary amines (aliphatic and aromatic)
+  reagents:
+  - CHCl3
+  - ethanolic KOH
+  cues:
+  - CHCl3
+  - isocyanide
+  conditions: heating
+  product: isocyanides (carbylamines), foul smelling
+  key_points:
+  - Secondary and tertiary amines do not show this reaction; it is a test for primary amines.
+  source:
+    chapter: lech204
+    quote: Aliphatic and aromatic primary amines on heating with chloroform and ethanolic potassium hydroxide form isocyanides or carbylamines which are foul smelling substances.
+    page: 271
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  extra_sources:
+  - chapter: lech204
+    quote: Secondary and tertiary amines do not show this reaction. This reaction is known as carbylamine reaction or isocyanide test and is used as a test for primary amines.
+    page: 271
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  verified: false
+
+- id: hinsberg
+  name: Hinsberg's test
+  aliases:
+  - Hinsberg test
+  - Hinsberg's reagent
+  - Hinsberg reagent
+  - benzenesulphonyl chloride
+  kind: test
+  category: amine_test
+  substrate: primary, secondary and tertiary amines
+  reagents:
+  - benzenesulphonyl chloride (C6H5SO2Cl)
+  cues:
+  - C6H5SO2Cl
+  - benzenesulphonyl chloride
+  - benzenesulfonyl chloride
+  - p-toluenesulphonyl chloride
+  conditions: ''
+  product: sulphonamides with primary amines (soluble in alkali) and secondary amines (insoluble in alkali); tertiary amines do not react
+  key_points:
+  - Used to distinguish and to separate primary, secondary and tertiary amines.
+  - Today benzenesulphonyl chloride is replaced by p-toluenesulphonyl chloride.
+  source:
+    chapter: lech204
+    quote: Benzenesulphonyl chloride (C6H5SO2Cl), which is also known as Hinsberg’s reagent, reacts with primary and secondary amines to form sulphonamides.
+    page: 271
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  extra_sources:
+  - chapter: lech204
+    quote: (c) Tertiary amines do not react with benzenesulphonyl chloride.
+    page: 272
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  verified: false
+
+- id: nitrous_acid_amines
+  name: Primary aliphatic amines with nitrous acid
+  aliases:
+  - nitrous acid test
+  - HNO2 with amines
+  kind: reaction
+  category: amine_test
+  substrate: primary aliphatic amines
+  reagents:
+  - NaNO2
+  - mineral acid (nitrous acid made in situ)
+  cues:
+  - NaNO2
+  conditions: ''
+  product: unstable aliphatic diazonium salts that liberate nitrogen gas quantitatively and alcohols
+  key_points:
+  - Quantitative evolution of nitrogen is used in estimation of amino acids and proteins.
+  - Aromatic amines at 273-278 K give stable diazonium salts instead.
+  source:
+    chapter: lech204
+    quote: Primary aliphatic amines react with nitrous acid to form aliphatic diazonium salts which being unstable, liberate nitrogen gas quantitatively and alcohols.
+    page: 271
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  extra_sources: []
+  verified: false
+
+- id: amine_acylation
+  name: Acylation of amines
+  aliases:
+  - acylation
+  - benzoylation
+  kind: reaction
+  category: amine_test
+  substrate: primary and secondary amines (aliphatic and aromatic)
+  reagents:
+  - acid chlorides
+  - anhydrides or esters
+  - pyridine
+  cues: []
+  conditions: in the presence of a base stronger than the amine, like pyridine
+  product: amides
+  key_points: []
+  source:
+    chapter: lech204
+    quote: Aliphatic and aromatic primary and secondary amines react with acid chlorides, anhydrides and esters by nucleophilic substitution reaction. This reaction is known as acylation.
+    page: 270
+    section: 9.6 Difference in electronegativity between nitrogen and hydrogen atoms and Chemical Reactions
+  extra_sources: []
+  verified: false

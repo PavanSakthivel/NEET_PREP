@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Ask a NEET question and get an NCERT-cited answer (Track A).
+"""Ask a NEET question and get an NCERT-cited answer (routed to Track A, B or C).
 
 Usage (from the project root; DB and Ollama must be running):
     uv run python scripts/ask.py "What is binomial nomenclature?"
@@ -22,7 +22,7 @@ import psycopg
 from app.config import settings
 from app.services.embeddings import EmbeddingError
 from app.services.llm import LLMError, OllamaClient
-from app.tracks.recall import answer_question
+from app.answer import answer
 
 
 def main() -> None:
@@ -45,7 +45,7 @@ def main() -> None:
     t0 = time.perf_counter()
     try:
         with psycopg.connect(settings.database_url) as conn:
-            result = answer_question(
+            result = answer(
                 conn,
                 args.question,
                 subject=args.subject,
@@ -64,7 +64,10 @@ def main() -> None:
         print(json.dumps(result.model_dump(exclude={"retrieved_passages"}), indent=2, ensure_ascii=False))
         return
 
-    print(f"Model: {result.model}  |  Mode: {result.mode}  |  Covered: {result.covered}  |  {elapsed:.1f}s")
+    print(
+        f"Track: {result.track}  |  Label: {result.label}  |  Model: {result.model}  |  "
+        f"Mode: {result.mode}  |  Covered: {result.covered}  |  {elapsed:.1f}s"
+    )
     if result.selected_option:
         print(f"\nOption: ({result.selected_option})")
     print(f"\n{result.answer}")
@@ -86,8 +89,10 @@ def main() -> None:
     if args.show_passages and result.retrieved_passages:
         print(f"\n--- Retrieved passages (query: {result.search_query!r}) ---")
         for i, r in enumerate(result.retrieved_passages, start=1):
+            # Track C table rows have no retrieval score.
+            score = f"score={float(r['score']):.4f}" if r.get("score") is not None else "table row"
             print(
-                f"\n[{i}] score={r['score']:.4f}  NCERT {r['subject'].title()} Class {r['class_level']}, "
+                f"\n[{i}] {score}  NCERT {r['subject'].title()} Class {r['class_level']}, "
                 f"{r['chapter_title']} > {r['section_title']}, p. {r['page_number']}"
             )
             snippet = r["content"][:280].replace("\n", " ")

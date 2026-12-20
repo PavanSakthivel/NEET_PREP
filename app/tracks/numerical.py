@@ -10,7 +10,7 @@ mention a number ("How many chromosomes...", "Which year..."). It looks for:
   - a calculation verb ("calculate", "find the value of", "what is the magnitude of"),
   - physical quantities written as number + unit in the stem ("100 m", "5 kg", "2 mol"),
   - options that are numeric expressions (every option contains a digit),
-  - dimensional-formula questions.
+  - dimensional-formula questions whose options are formulas (named-quantity options are recall).
 Two independent signals are needed, except for the unambiguous cases below.
 """
 from __future__ import annotations
@@ -41,13 +41,20 @@ _NUM_UNIT = re.compile(
 )
 _DIMENSION_Q = re.compile(r"dimensional (?:formula|formulae)|dimensions of|dimensionally", re.I)
 _HAS_DIGIT = re.compile(r"\d")
+# An option written as a formula ("[M L^-1 T^-2]", "ML2T-2", "M^0 L^1") rather than a named quantity.
+_FORMULA_OPTION = re.compile(r"[\d\[\]^⁰¹²³⁴⁵⁶⁷⁸⁹⁻]|\b[MLTAK]{2,}\b|\b[MLT]\s*[-−]")
 
 
 def is_numerical_question(question: str, options: dict[str, str] | None = None) -> bool:
     """True if the question asks for a computed value (to be handled by Track B, not Track A)."""
-    if _DIMENSION_Q.search(question):
-        return True
     opts = [v for v in (options or {}).values() if v]
+    # "Which quantity has the same dimensions as pressure? Force / Young's modulus / ..." is a
+    # recall question: its options are named quantities, not formulas to derive. Only refuse a
+    # dimensions question when there are no options or the options are dimensional formulas.
+    if _DIMENSION_Q.search(question) and (
+        len(opts) < 3 or any(_FORMULA_OPTION.search(o) for o in opts)
+    ):
+        return True
     signals = 0
     if _CALC_VERB.search(question):
         signals += 1

@@ -46,3 +46,7 @@ neet-study-prototype/
 Run `uv run python scripts/generate_numerical.py --list` from the repository root to browse 25 Physics and Physical Chemistry templates. See the [Track B guide](docs/track_b/README.md) for generation, solving and evaluation.
 
 Run tests for both tracks with `uv run --locked --extra dev pytest`.
+
+## Track C concept questions
+
+Physics conceptual and organic named-reaction / reagent recall. Answer any question through the router with `app.answer.answer(conn, question, options=..., subject=...)`. See the [Track C guide](docs/track_c/README.md) for the reaction table, the statement handler, question generation with a free-tier verifier, and evaluation.
