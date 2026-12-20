@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 
 from app.router import route_question
-from app.tracks.concept_table import ReactionTable, load_table, name_key, squash
+from app.tracks.concept_table import Reaction, ReactionTable, load_table, name_key, squash
 from scripts.verify_reactions import ChapterText, find_quote
 
 
@@ -70,6 +70,11 @@ class TableTests(unittest.TestCase):
     def test_strong_only_skips_plain_word_cues(self):
         self.assertEqual(self.table.cue_matches("heated with soda lime", strong_only=True), [])
         self.assertEqual([r.id for r in self.table.cue_matches("heated with soda lime")], ["decarboxylation"])
+
+    def test_reagent_split_inside_brackets_is_rejected(self):
+        raw = self.table.get("markovnikov").model_dump()
+        with self.assertRaises(ValueError):
+            Reaction.model_validate({**raw, "reagents": ["HX (HCl", "HBr", "HI)"]})
 
     def test_alias_collision_is_rejected(self):
         a = self.table.get("wurtz").model_copy(update={"id": "copy", "aliases": ["Wurtz"]})

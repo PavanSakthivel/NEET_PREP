@@ -71,16 +71,6 @@ def verdict(result, expected: str | None) -> str:
     return "correct" if result.selected_option == expected else "wrong"
 
 
-def how_answered(result) -> str:
-    if result.model == "track-c-table":
-        return "table_lookup"
-    if (result.warning or "").startswith("statement_check") or result.reasoning.startswith(
-        ("Statement ", "Option ")
-    ):
-        return "statement_check"
-    return "cited_llm"
-
-
 TAGS = {"correct": "RIGHT", "wrong": "WRONG", "abstained": "ABSTAIN", "error": "FAILED"}
 
 
@@ -178,7 +168,7 @@ def main() -> None:
                     "id": r["id"], "stratum": r["stratum"], "expected": expected,
                     "a_only": verdict(base, expected), "a_only_got": base.selected_option,
                     "routed": verdict(routed, expected), "routed_got": routed.selected_option,
-                    "track": routed.track, "label": routed.label, "how": how_answered(routed),
+                    "track": routed.track, "label": routed.label, "how": routed.method,
                     "routed_answer": routed.answer, "routed_reasoning": routed.reasoning,
                     "routed_warning": routed.warning,
                     "citations": [c.format_short() for c in routed.unique_citations()],

@@ -1,6 +1,7 @@
 """Track C answer layer and the app.answer dispatcher."""
 from __future__ import annotations
 
+import json
 import unittest
 
 from app.answer import answer
@@ -55,6 +56,20 @@ class DirectLookupTests(unittest.TestCase):
         opts = {"A": "HCl", "B": "Amalgamated zinc and concentrated hydrochloric acid", "C": "LiAlH4", "D": "PCC"}
         self.assertIsNone(direct_lookup(q, opts, self.table))
 
+    def test_reaction_named_in_the_stem_is_never_the_answer(self):
+        opts = {"A": "Clemmensen reduction", "B": "Wolff-Kishner reduction", "C": "Rosenmund reduction", "D": "Etard reaction"}
+        for q in [
+            "Which reaction can replace Clemmensen reduction when the ketone is acid-sensitive?",
+            "Which reaction gives the same product as Clemmensen reduction, which uses Zn-Hg?",
+        ]:
+            self.assertIsNone(direct_lookup(q, opts, self.table), q)
+
+    def test_markovnikov_reagent_is_not_hbr_with_peroxide(self):
+        q = "Which reagent is used in Markovnikov addition?"
+        opts = {"A": "Br2/CCl4", "B": "HCl", "C": "HBr + peroxide", "D": "O3"}
+        self.assertEqual(direct_lookup(q, opts, self.table)[0], "B")
+        self.assertIsNone(direct_lookup(q, {**opts, "B": "KMnO4"}, self.table))
+
     def test_compound_product_detection(self):
         yes = [
             "What is the major product when propene reacts with HBr?",
@@ -89,6 +104,7 @@ class AnswerConceptTests(unittest.TestCase):
                              llm=llm, retriever=retriever_of([]), table=self.table)
         self.assertEqual(res.selected_option, "B")
         self.assertEqual(res.label, "table_unreviewed")
+        self.assertEqual(res.method, "table_lookup")
         self.assertEqual(res.citations[0].chapter_code, "lech203")
         self.assertEqual(res.citations[0].page_number, self.table.get("rosenmund").source.page)
         self.assertEqual(llm.calls, [])
@@ -141,6 +157,66 @@ class AnswerConceptTests(unittest.TestCase):
                              retriever=retriever_of([chunk(1)]), table=self.table)
         self.assertEqual(res.selected_option, "C")
         self.assertTrue(res.citations[0].chapter_code.startswith("lech"))
+
+    PHYSICS_OPTS = {"A": "reverse bias only", "B": "both biases", "C": "forward current", "D": "forward bias only"}
+
+    def test_physics_conceptual_question_uses_reasoning(self):
+        q = "The increase in the width of the depletion region in a p-n junction diode is due to"
+        llm = FakeLLM(answer_json(option="1"))
+        answer_concept(None, q, route=self._route(q, self.PHYSICS_OPTS, "physics"), options=self.PHYSICS_OPTS,
+                       llm=llm, retriever=retriever_of([chunk(1, "physics")]), table=self.table)
+        self.assertIn("reasoning", llm.calls[0]["json_schema"]["properties"])
+
+    def test_organic_question_does_not_use_reasoning(self):
+        q = "Benzaldehyde and acetophenone in presence of dilute NaOH undergo which reaction?"
+        opts = {"A": "Cannizzaro reaction", "B": "Cross aldol condensation", "C": "Aldol reaction", "D": "Etard reaction"}
+        llm = FakeLLM(answer_json(option="2"))
+        answer_concept(None, q, route=self._route(q, opts), options=opts, llm=llm,
+                       retriever=retriever_of([chunk(1)]), table=self.table)
+        self.assertNotIn("reasoning", llm.calls[0]["json_schema"]["properties"])
+
+    # NEET 2022 Ph2 q129: the checker judges option 2 true but names no passage, even when asked.
+    VESSELS = "Two vessels have the same base area. Then the correct statement among the following is :"
+    VESSEL_OPTS = {"A": "Vessel B weighs twice that of A.", "B": "Pressure on the base of A and B is same.",
+                   "C": "Pressure on the base of A and B is not same.", "D": "Both vessels A and B weigh the same."}
+
+    def _vessels(self, *replies):
+        llm = FakeLLM(*replies)
+        res = answer_concept(None, self.VESSELS, route=self._route(self.VESSELS, self.VESSEL_OPTS, "physics"),
+                             options=self.VESSEL_OPTS, llm=llm, retriever=retriever_of([chunk(1, "physics")]),
+                             table=self.table)
+        return res, llm
+
+    def test_uncited_option_falls_back_to_the_cited_answer(self):
+        uncited = judgements(("S1", "not_covered", None), ("S2", "true", None), ("S3", "false", None), ("S4", "false", None))
+        res, llm = self._vessels(uncited, uncited, answer_json(option="2"))
+        self.assertEqual((res.covered, res.selected_option, res.track), (True, "B", "C"))
+        self.assertTrue(res.citations)
+        self.assertTrue(res.warning.startswith("cited_answer_after_uncited_statement_check"))
+        self.assertEqual(len(llm.calls), 3)
+        self.assertEqual(res.method, "cited_llm")
+
+    def test_method_does_not_depend_on_the_reasoning_text(self):
+        # The LLM's own reasoning can look like the statement checker's output.
+        reply = json.dumps({"reasoning": "Option 1: TRUE [1]", "answer": "because", "selected_option": "1",
+                            "cited_passages": [1], "covered": True})
+        opts = {"A": "Scattering", "B": "Refraction", "C": "Diffraction", "D": "Polarisation"}
+        res = answer(None, "Why does the sky look blue?", options=opts, subject="physics", llm=FakeLLM(reply),
+                     retriever=retriever_of([chunk(1, "physics")]))
+        self.assertTrue(res.reasoning.startswith("Option 1: "))
+        self.assertEqual(res.method, "cited_llm")
+
+    def test_fallback_still_refuses_without_support(self):
+        uncited = judgements(("S1", "not_covered", None), ("S2", "true", None), ("S3", "false", None), ("S4", "false", None))
+        res, _ = self._vessels(uncited, uncited, answer_json(option=None, cited=(), covered=False))
+        self.assertFalse(res.covered)
+        self.assertIsNone(res.selected_option)
+
+    def test_no_fallback_when_no_option_was_picked(self):
+        nothing = judgements(*((f"S{i}", "not_covered", None) for i in range(1, 5)))
+        res, llm = self._vessels(nothing, answer_json(option="2"))
+        self.assertFalse(res.covered)
+        self.assertEqual(len(llm.calls), 1)
 
     def test_table_passage_shape_matches_retrieved_chunks(self):
         p = table_passage(self.table.get("hvz"))

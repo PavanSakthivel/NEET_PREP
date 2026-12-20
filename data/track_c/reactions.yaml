@@ -16,7 +16,8 @@
 # "Reduction of carboxylic acids", so only aliases are matched in questions), kind (reaction | test | reagent | rule | process), category (rows in
 # the same category are realistic confusion pairs and are used as distractors), substrate,
 # reagents, cues (distinctive reagent strings that identify the row in a question, matched as
-# whole tokens; case-sensitive when they contain a capital letter), conditions, product,
+# whole tokens; case-sensitive when they contain a capital letter), excludes (optional; text that
+# rules an option out as this row's reagent, e.g. peroxide for Markovnikov), conditions, product,
 # key_points, source {chapter, quote, page, section}, extra_sources [...], verified.
 
 - id: finkelstein
@@ -1271,8 +1272,9 @@
   category: carboxylic_acid_reaction
   substrate: carboxylic acids
   reagents:
-  - SOCl2 (or PCl5
-  - PCl3)
+  - SOCl2
+  - PCl5
+  - PCl3
   cues:
   - SOCl2
   - thionyl chloride
@@ -1347,10 +1349,14 @@
   category: alkene_alkyne_reaction
   substrate: unsymmetrical alkenes
   reagents:
-  - HX (HCl
+  - HCl
   - HBr
-  - HI)
+  - HI
   cues: []
+  excludes:
+  - peroxide
+  - H2O2
+  - ROOR
   conditions: no peroxide
   product: the negative part of the addendum attaches to the carbon with fewer hydrogen atoms (e.g. 2-bromopropane from propene)
   key_points:

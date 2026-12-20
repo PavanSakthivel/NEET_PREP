@@ -69,7 +69,22 @@ class StatementQuestion:
 
 _END_OF_STATEMENTS = re.compile(
     r"\s*(?:In the light of|Choose the|Select the|Choose from|Pick the|Which of the above|"
-    r"How many of the above|Identify the correct|Mark the correct|Codes?\s*:)",
+    r"How many of the above|Identify the (?:in)?correct|Mark the (?:in)?correct|Codes?\s*:"
+    # Other closing questions ("Which of these statements is incorrect?"). The capital is
+    # required, so "a medium in which the ..." inside a statement is not cut.
+    r"|(?-i:Which) (?:one )?(?:of|among) (?:the|these|those|them)\b|(?-i:Which) (?:statements?|is|are)\b"
+    r"|(?-i:How) many (?:of|among|statements?|are)\b"
+    r"|(?-i:Find|Identify|Mark|Pick|Select|Choose) (?:out )?the\b"
+    r"|(?-i:The) (?:in)?(?:correct|true|false|wrong) statements?\b)",
+    re.IGNORECASE,
+)
+# Signs that a closing question is still attached to the last statement. Its wording decides
+# whether the true or the false statements are wanted, so the question is not handled here.
+_LEFTOVER_INSTRUCTION = re.compile(
+    r"\?"
+    r"|\b(?:these|those|above|given|following|correct|incorrect|true|false|wrong|untrue) statements?\b"
+    r"|\bstatements? (?:given )?above\b"
+    r"|[.;:]\s.*\b(?:correct|incorrect|true|false|wrong|untrue|except)\b",
     re.IGNORECASE,
 )
 _TRUE_WORDS = r"(?:true|correct|right|valid)"
@@ -253,6 +268,8 @@ def parse_statement_question(
     split = _split_labelled(stem)
     if split:
         lead, statements, labels, tail = split
+        if _LEFTOVER_INSTRUCTION.search(statements[-1][1]):
+            return None
         used = [lab for lab, _ in statements]
         if re.search(r"how many", stem, re.IGNORECASE):
             counts = {k: _parse_count(options[k]) for k in LETTERS}
@@ -471,9 +488,9 @@ def judge_statements(
     *,
     temperature: float = 0.0,
     seed: int | None = None,
-) -> tuple[dict[str, bool | None], dict[str, int | None], bool | None, str, bool]:
+) -> tuple[dict[str, bool | None], dict[str, int | None], bool | None, str, bool, dict[str, bool]]:
     """One schema-constrained call (plus one retry on bad JSON). Returns (verdicts, cited
-    passage per statement, R-explains-A, raw reply, parsed_ok). A true/false verdict needs a
+    passage per statement, R-explains-A, raw reply, parsed_ok, uncited verdicts). A true/false verdict needs a
     valid passage number: if some come back without one, one repair request asks for them;
     any still uncited stay not decided."""
     messages = [
@@ -502,12 +519,12 @@ def judge_statements(
     cites: dict[str, int | None] = {lab: None for lab, _ in sq.statements}
     explains: bool | None = None
     if payload is None:
-        return verdicts, cites, explains, raw, False
+        return verdicts, cites, explains, raw, False, {}
     labels = [lab for lab, _ in sq.statements]
 
-    def take(p: _JudgePayload) -> list[str]:
-        """Record cited verdicts; return labels judged true/false but WITHOUT a valid passage."""
-        uncited = []
+    def take(p: _JudgePayload) -> dict[str, bool]:
+        """Record cited verdicts; return those judged true/false but WITHOUT a valid passage."""
+        uncited: dict[str, bool] = {}
         for j in p.judgements:
             lab = normalise_label(j.label, labels)
             if lab is None or j.verdict == "not_covered" or verdicts[lab] is not None:
@@ -516,7 +533,7 @@ def judge_statements(
                 verdicts[lab] = j.verdict == "true"
                 cites[lab] = j.passage
             else:
-                uncited.append(lab)
+                uncited[lab] = j.verdict == "true"
         return uncited
 
     uncited = take(payload)
@@ -540,16 +557,27 @@ def judge_statements(
         )
         try:
             repaired = _JudgePayload.model_validate(_extract_json_object(repaired_raw))
-            take(repaired)
+            uncited = take(repaired)
             raw = f"{raw} || repair: {repaired_raw}"
         except (json.JSONDecodeError, ValidationError, ValueError):
             raw = f"{raw} || repair (unparseable): {repaired_raw}"
     if sq.kind == "assertion_reason":
         explains = {"yes": True, "no": False}.get(payload.reason_explains_assertion)
-    return verdicts, cites, explains, raw, True
+    return verdicts, cites, explains, raw, True, uncited
 
 
 RAW_REPLY_CHARS = 600
+
+# Warning prefix: the checker picked an option but could not say which passage supports it.
+# app.tracks.concept then tries the normal cited answer instead of refusing.
+UNCITED_OPTION = "statement_check_uncited_option"
+
+
+def _picked_option_uncited(sq: StatementQuestion, uncited: dict[str, bool]) -> bool:
+    """True if, in a "which statement is (in)correct" question, the model gave the asked-for
+    verdict to a statement but cited no usable passage (so it stayed undecided). Only for option
+    statements: for Statement I/II and combination questions a refusal stays a refusal."""
+    return sq.kind == "option_statements" and sq.polarity in uncited.values()
 
 
 def answer_statements(
@@ -563,12 +591,12 @@ def answer_statements(
     temperature: float = 0.0,
     seed: int | None = None,
 ) -> AnswerResult:
-    verdicts, cites, explains, raw, parsed = judge_statements(
+    verdicts, cites, explains, raw, parsed, uncited = judge_statements(
         client, sq, passages, temperature=temperature, seed=seed
     )
     common = dict(
         retrieved_passages=passages, search_query=search_query, model=client.model,
-        mode=mode, track=track,
+        mode=mode, track=track, method="statement_check",
     )
     if not parsed:
         return AnswerResult(
@@ -593,6 +621,8 @@ def answer_statements(
         undecided = any(v is None for v in verdicts.values())
         # Keep the model's raw reply so an eval run shows WHY nothing was decided.
         why = "statement_check_undecided" if undecided else "statement_check_no_unique_option"
+        if undecided and _picked_option_uncited(sq, uncited):
+            why = UNCITED_OPTION
         return AnswerResult(
             covered=False,
             answer=(STATEMENT_NOT_DECIDED_MSG if undecided else NO_UNIQUE_OPTION_MSG)

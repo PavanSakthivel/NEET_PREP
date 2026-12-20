@@ -634,7 +634,10 @@ def chunk_section(words: list[tuple[str, int]]) -> list[tuple[int, str]]:
                     end = j
                     break
         piece = words[start:end]
-        if chunks and len(piece) < MIN_WORDS:
+        # Count only the words this piece adds: after the first chunk every piece starts with
+        # OVERLAP_WORDS repeated words, so len(piece) is never below MIN_WORDS and a short tail
+        # would become a near-duplicate chunk of the previous one.
+        if chunks and end - prev_end < MIN_WORDS:
             # Append only the non-overlapping tail so overlap words are not duplicated.
             tail = " ".join(w for w, _ in words[prev_end:end])
             if tail:

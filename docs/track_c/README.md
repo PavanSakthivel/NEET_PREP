@@ -108,6 +108,7 @@ No database, Ollama or network needed (fake LLM, retriever and HTTP transport).
 - Structures, mechanisms and drawn reaction schemes are out of scope; questions that depend on them
   are refused or answered from text only.
 - Physics conceptual questions use the same retrieval as Track A plus the statement handler; there
-  is no physics table. Derivation-style questions remain a 7B-model limit.
+  is no physics table. They run with step-by-step reasoning (about twice as slow per question).
+  Derivation-style questions remain a 7B-model limit.
 - Table lookups rarely fire on real PYQs (their wording is free-form). They mainly serve generated
   practice and simple student questions; PYQs go through the cited path with table rows first.

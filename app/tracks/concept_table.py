@@ -43,6 +43,9 @@ class Reaction(BaseModel):
     substrate: str
     reagents: list[str] = Field(min_length=1)
     cues: list[str] = Field(default_factory=list)
+    # Text that rules an option out as this row's reagent, e.g. "peroxide" for Markovnikov
+    # addition: "HBr + peroxide" contains HBr but gives the opposite product.
+    excludes: list[str] = Field(default_factory=list)
     conditions: str = ""
     product: str
     key_points: list[str] = Field(default_factory=list)
@@ -54,6 +57,15 @@ class Reaction(BaseModel):
     @classmethod
     def _strip(cls, v: list[str]) -> list[str]:
         return [a.strip() for a in v if a.strip()]
+
+    @field_validator("reagents")
+    @classmethod
+    def _balanced(cls, v: list[str]) -> list[str]:
+        # "HX (HCl, HBr, HI)" split at its commas leaves "HX (HCl", which matches no option.
+        for r in v:
+            if r.count("(") != r.count(")"):
+                raise ValueError(f"unbalanced brackets in reagent {r!r}; was it split at a comma?")
+        return v
 
     @property
     def names(self) -> list[str]:

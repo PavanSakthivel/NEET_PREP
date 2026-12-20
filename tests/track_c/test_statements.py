@@ -113,6 +113,43 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(sq.polarity)
         self.assertEqual(choose_option(sq, {"A": True, "B": False, "C": True}), "A")  # one incorrect
 
+    def test_closing_question_is_split_from_the_last_statement(self):
+        stem = "Consider these. A. Copper is a conductor. B. Glass is an insulator. C. Silicon is a metal. "
+        opts = {"A": "A and B only", "B": "C only", "C": "A and C only", "D": "B only"}
+        verdicts = {"A": True, "B": True, "C": False}
+        for closing in [
+            "Which of the above statements are incorrect?",
+            "Which of these statements is incorrect?",
+            "Which of the statements given above is incorrect?",
+            "Which statements are not correct?",
+            "Identify the incorrect statements.",
+            "Find the incorrect statement.",
+            "The incorrect statement is",
+        ]:
+            sq = parse_statement_question(stem + closing, opts)
+            self.assertIsNotNone(sq, closing)
+            self.assertEqual(sq.statements[-1][1], "Silicon is a metal", closing)
+            self.assertEqual(choose_option(sq, verdicts), "B", closing)
+        sq = parse_statement_question(stem + "Which of these statements are correct?", opts)
+        self.assertEqual(choose_option(sq, verdicts), "A")
+
+    def test_count_closing_question_with_these(self):
+        stem = "A. One here. B. Two here. C. Three here. How many of these statements are incorrect?"
+        sq = parse_statement_question(stem, {"A": "One", "B": "Two", "C": "Three", "D": "Zero"})
+        self.assertFalse(sq.polarity)
+        self.assertEqual(choose_option(sq, {"A": True, "B": True, "C": False}), "A")
+
+    def test_unrecognised_closing_question_is_not_handled(self):
+        opts = {"A": "A and B only", "B": "C only", "C": "A and C only", "D": "B only"}
+        stem = "A. Copper conducts. B. Glass insulates. C. Silicon is a metal. "
+        self.assertIsNone(parse_statement_question(stem + "Among these, what is incorrect?", opts))
+        self.assertIsNone(parse_statement_question(stem + "Now list every one that is false", opts))
+
+    def test_lowercase_which_inside_a_statement_is_kept(self):
+        stem = "Select the correct ones: A. One here. B. Two here. C. It is a medium in which the wave slows."
+        sq = parse_statement_question(stem, {"A": "A only", "B": "B only", "C": "C only", "D": "A and B only"})
+        self.assertEqual(sq.statements[-1][1], "It is a medium in which the wave slows")
+
     def test_asks_for_false_reads_the_instruction_not_conditions(self):
         self.assertTrue(_asks_for_false(
             "Which of the following is NOT true about conductors? Choose the correct answer from the options given below:"))
@@ -205,6 +242,7 @@ class AnswerStatementsTests(unittest.TestCase):
         self.assertTrue(res.covered)
         self.assertEqual(res.selected_option, "C")
         self.assertEqual(res.track, "C")
+        self.assertEqual(res.method, "statement_check")
         self.assertEqual({c.passage_num for c in res.citations}, {1, 2})
         schema = llm.calls[0]["json_schema"]
         self.assertEqual(schema["properties"]["judgements"]["items"]["properties"]["label"]["enum"], ["I", "II"])

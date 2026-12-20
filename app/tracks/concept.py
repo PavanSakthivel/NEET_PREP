@@ -7,9 +7,11 @@
          one of its reagents ("Reagent used in Clemmensen reduction" -> Zn-Hg/conc. HCl).
   2. Statement-type questions (Statement I/II, Assertion-Reason, "A, C and D only", "how many",
      "which statement is incorrect") go to the statement handler: the LLM judges each
-     statement against passages, code picks the option.
+     statement against passages, code picks the option. If the LLM picks an option of a "which
+     statement is correct" question but cites no passage, step 3 answers it instead.
   3. Everything else uses Track A's cited answer layer, with the matching table rows shown as
-     the first passages, ahead of the retrieved NCERT chunks.
+     the first passages, ahead of the retrieved NCERT chunks. Physics conceptual questions
+     also use the step-by-step reasoning field.
 
 A question asking for the product of a specific compound is still answered through RAG (the
 team's decision), but labelled "ai_unverified": the plan excludes product prediction from
@@ -28,7 +30,7 @@ from app.services.llm import LLMClient, OllamaClient
 from app.tracks import recall
 from app.tracks.concept_table import Reaction, ReactionTable, cue_regex, load_table, squash
 from app.tracks.recall import LETTERS, AnswerResult, Mode
-from app.tracks.statements import answer_statements, parse_statement_question
+from app.tracks.statements import UNCITED_OPTION, answer_statements, parse_statement_question
 
 MANIFEST = Path(__file__).resolve().parents[2] / "data" / "ncert" / "manifest.json"
 MAX_TABLE_PASSAGES = 4
@@ -104,6 +106,8 @@ def _option_has_reagent(row: Reaction, option: str) -> bool:
     if not opt:
         return False
 
+    if any(squash(x) in opt for x in row.excludes):
+        return False
     if any(cue_regex(c).search(option) for c in row.cues):
         return True
     for reagent in row.reagents:
@@ -135,11 +139,12 @@ def direct_lookup(
         and len({r.id for r in named.values()}) == 4
         and _NAME_ASK.search(question)
     ):
-        stem_ids = {r.id for r in table.cue_matches(question)} | {
-            r.id for r in table.mentioned_in(question)
-        }
+        # A reaction the stem names is being compared or described, not asked for ("Which
+        # reaction can replace Clemmensen reduction ..."), so it must never be the answer.
+        in_stem_ids = {r.id for r in table.mentioned_in(question)}
+        stem_ids = {r.id for r in table.cue_matches(question)}
         hits = [k for k, r in named.items() if r.id in stem_ids]
-        if len(hits) == 1:
+        if len(hits) == 1 and not any(r.id in in_stem_ids for r in named.values()):
             return hits[0], named[hits[0]], "name_the_reaction"
 
     # "Which reagent": the stem names exactly one reaction; exactly one option has its reagent.
@@ -204,6 +209,7 @@ def answer_concept(
                 mode=mode,
                 model="track-c-table",
                 track="C",
+                method="table_lookup",
                 label="table_verified" if row.verified else "table_unreviewed",
             )
 
@@ -216,8 +222,13 @@ def answer_concept(
                 rows.setdefault(r.id, r)
     extra = [p for p in (table_passage(r) for r in list(rows.values())[:MAX_TABLE_PASSAGES]) if p]
 
+    # Physics concept questions need the passage applied to a situation, not just looked up: the
+    # model picks better when it works through the options first (slower, one longer LLM reply).
+    reasoning = reasoning or route.reason == "physics_conceptual"
+
     # 2. Statement-type questions.
     sq = parse_statement_question(question, options)
+    fell_back = False
     if sq is not None:
         search_fn = retriever or recall.hybrid_search
         search_query = recall.build_search_query(question, options)
@@ -230,11 +241,17 @@ def answer_concept(
             return AnswerResult(
                 covered=False, answer=recall.NOT_COVERED_MSG, search_query=search_query,
                 mode=mode, model=client.model, track="C", warning="No NCERT passages retrieved.",
+                method="statement_check",
             )
-        return answer_statements(
+        checked = answer_statements(
             client, sq, passages, track="C", mode=mode, search_query=search_query,
             temperature=temperature, seed=seed,
         )
+        # The checker chose an option but cited no passage: fall through to the cited answer,
+        # which must still name a supporting passage or refuse. Any other outcome is final.
+        if checked.covered or not (checked.warning or "").startswith(UNCITED_OPTION):
+            return checked
+        fell_back = True
 
     # 3. Cited answer through Track A's layer, table rows first.
     result = recall.answer_question(
@@ -252,6 +269,9 @@ def answer_concept(
         extra_passages=extra,
     )
     result.track = "C"
+    if fell_back:
+        note = "cited_answer_after_uncited_statement_check"
+        result.warning = f"{note} | {result.warning}" if result.warning else note
     if route.reason != "physics_conceptual" and is_compound_product_question(question):
         result.label = "ai_unverified"
         result.warning = (
