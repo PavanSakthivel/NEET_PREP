@@ -2,6 +2,10 @@
 
 The engine lives in `app/tracks/track_b`. Run scripts and tests from the repository root using the shared lockfile.
 
+## Status
+
+Wired in: `app.answer.answer` calls `solve_numerical_question` first, for every question, and maps the result onto `AnswerResult` (`track="B"`, `method="computed"`, `label="computed"`). The solver itself is the triage step: the keyword guard alone recognised only 57 of the 150 supported examples in typed.json. The notes below are the original proposal.
+
 ## Proposed dispatch for Pavan
 
 There is no shared router in this checkout. The existing scripts/ask.py, recall.py, services and numerical guard remain unchanged. To try typed solving today use scripts/ask_numerical.py. In the future shared entry point, dispatch before creating retrieval, database or model clients.

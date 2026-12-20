@@ -80,7 +80,7 @@ def main() -> None:
         print("\nCitations:")
         for c in unique_cites:
             print(f"  [{c.passage_num}] {c.format_short()}")
-    elif result.covered:
+    elif result.covered and result.track != "B":
         print("\nCitations: (none returned)")
 
     if result.warning:

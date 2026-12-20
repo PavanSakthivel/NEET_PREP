@@ -43,6 +43,15 @@ def normalize(text):
     return " ".join(text.split())
 
 
+MOLAR = re.compile(r"(?<![\w.^/+-])(" + NUM + r")\s*M(?![\w/^=])")
+
+
+def read_molar(text):
+    """Write "0.5 M" as "0.5 mol/L". Only call this when a concentration is expected: in physics
+    "2M" is twice a mass M."""
+    return MOLAR.sub(r"\1 mol/L", text)
+
+
 def split_options(text, options):
     chunks = re.split(r"(?<!\w)(?:\(([A-D])\)|([A-D])[.)](?=\s*\d))", text)
     if len(chunks) > 1:

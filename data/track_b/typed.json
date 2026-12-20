@@ -1,7 +1,7 @@
 [
 {"split":"dev","question":"A body of mass 5 kg moves at 72 km/h. Calculate its kinetic energy.","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":null},
 {"split":"dev","question":"Find KE for 5000 g moving at 20 m/s.","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":null},
-{"split":"dev","question":"At 72 kmph a 5kg ball rolls. Determine kinetic energy.","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":null},
+{"split":"dev","question":"At 72 kmph a 5kg ball moves. Determine kinetic energy.","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":null},
 {"split":"held","question":"What is the kinetic energy of a 5 kg cart at 20 m s^-1?","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":null},
 {"split":"held","question":"A 5 kg stone travels at 20 m/s. Compute KE. (A) 500 J (B) 1 kJ","template":"physics_kinetic_energy","givens":["5","20"],"exact":"1000","option":"B"},
 {"split":"dev","question":"A body starts from rest with acceleration 2 m/s² for 5 seconds. Find its final velocity.","template":"physics_final_velocity","givens":["0","2","5"],"exact":"10","option":null},

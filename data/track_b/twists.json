@@ -1,0 +1,542 @@
+[
+ {
+  "question": "A 5 kg body moving at 20 m/s is brought to half its speed. Find kinetic energy.",
+  "hand_worked": "250 J",
+  "answer": "250 J"
+ },
+ {
+  "question": "A body of mass 2 kg is thrown up at 10 m/s. Find kinetic energy at the highest point.",
+  "hand_worked": "0 J",
+  "answer": "0 J"
+ },
+ {
+  "question": "A ball starts from rest and falls for 3 s with acceleration 10 m/s^2 then stops. Find final velocity.",
+  "hand_worked": "unclear",
+  "answer": null
+ },
+ {
+  "question": "A 5 kg block moving at 10 m/s doubles its velocity. Calculate kinetic energy.",
+  "hand_worked": "1000 J",
+  "answer": "1000 J"
+ },
+ {
+  "question": "Two 10 ohm and 20 ohm resistors in series are cut in half. Find equivalent resistance.",
+  "hand_worked": "15 ohm",
+  "answer": "15 Ω"
+ },
+ {
+  "question": "A wire of resistance 10 ohm is stretched to double its length and joined in series with 20 ohm. Find total resistance.",
+  "hand_worked": "60 ohm",
+  "answer": "60 Ω"
+ },
+ {
+  "question": "A current of 2 A flows through 5 ohm for twice the time. Find voltage.",
+  "hand_worked": "10 V",
+  "answer": "10 V"
+ },
+ {
+  "question": "0.5 mol of NaCl in 250 mL solution is diluted to twice the volume. Find molarity.",
+  "hand_worked": "1 mol/L",
+  "answer": "1 mol/L"
+ },
+ {
+  "question": "0.5 mol of H2SO4 in 250 mL. Find molarity of H+ ions.",
+  "hand_worked": "4 mol/L",
+  "answer": "4 mol/L"
+ },
+ {
+  "question": "2 mol of oxygen gas. Find number of atoms.",
+  "hand_worked": "2.41e24",
+  "answer": "2.41 × 10²⁴ atoms"
+ },
+ {
+  "question": "How many molecules are in half of 2 mol of gas?",
+  "hand_worked": "6.02e23",
+  "answer": "6.02 × 10²³ molecules"
+ },
+ {
+  "question": "A lens of focal length 50 cm is cut into two equal halves. Find power of each half of the lens.",
+  "hand_worked": "unclear",
+  "answer": null
+ },
+ {
+  "question": "A body is moving at 20 m/s with mass 5 kg. Find kinetic energy lost when it stops halfway.",
+  "hand_worked": "1000 J",
+  "answer": "1000 J"
+ },
+ {
+  "question": "A 4 kg cart moving at 6 m/s triples its speed. Find its kinetic energy.",
+  "hand_worked": "648 J",
+  "answer": "648 J"
+ },
+ {
+  "question": "The speed of a 2 kg ball moving at 10 m/s is reduced to one fourth. Calculate kinetic energy.",
+  "hand_worked": "6.25 J",
+  "answer": "6.25 J"
+ },
+ {
+  "question": "The mass of a 3 kg body moving at 4 m/s is doubled. Find kinetic energy.",
+  "hand_worked": "48 J",
+  "answer": "48 J"
+ },
+ {
+  "question": "A 1 kg stone is thrown vertically upward at 20 m/s. What is its kinetic energy at the maximum height?",
+  "hand_worked": "0 J",
+  "answer": "0 J"
+ },
+ {
+  "question": "A 5 kg body moving at 10 m/s loses half its kinetic energy. Find its kinetic energy.",
+  "hand_worked": "125 J",
+  "answer": "125 J"
+ },
+ {
+  "question": "A 10 kg body moving at 4 m/s comes to rest. Find the kinetic energy lost.",
+  "hand_worked": "80 J",
+  "answer": "80 J"
+ },
+ {
+  "question": "A wire of resistance 4 ohm is stretched to three times its length. Find its new resistance.",
+  "hand_worked": "36 ohm",
+  "answer": "36 Ω"
+ },
+ {
+  "question": "A wire of resistance 12 ohm is cut into 3 equal parts. Find the resistance of each part.",
+  "hand_worked": "4 ohm",
+  "answer": "4 Ω"
+ },
+ {
+  "question": "A wire of resistance 12 ohm is cut into 3 equal parts which are joined in parallel. Find equivalent resistance.",
+  "hand_worked": "1.33 ohm or refuse",
+  "answer": "1.33 Ω"
+ },
+ {
+  "question": "Find the number of molecules in one third of 3 mol of gas.",
+  "hand_worked": "6.02e23",
+  "answer": "6.02 × 10²³ molecules"
+ },
+ {
+  "question": "Find the number of atoms in 0.5 mol of ozone.",
+  "hand_worked": "9.03e23",
+  "answer": "9.03 × 10²³ atoms"
+ },
+ {
+  "question": "Find the number of atoms in 2 mol of methane.",
+  "hand_worked": "6.02e24",
+  "answer": "6.02 × 10²⁴ atoms"
+ },
+ {
+  "question": "A current of 3 A flows through 4 ohm. If the current is doubled find the voltage.",
+  "hand_worked": "24 V",
+  "answer": "24 V"
+ },
+ {
+  "question": "A current of 3 A flows through 4 ohm. The resistance is halved. Find the voltage.",
+  "hand_worked": "6 V",
+  "answer": "6 V"
+ },
+ {
+  "question": "A 2 kg body is raised by 5 m at g = 10 m/s^2. Find potential energy if the height is doubled.",
+  "hand_worked": "200 J",
+  "answer": "200 J"
+ },
+ {
+  "question": "A 2 kg body is raised by 5 m on a planet where gravity is half of 10 m/s^2. Find potential energy.",
+  "hand_worked": "50 J",
+  "answer": "50 J"
+ },
+ {
+  "question": "A body of mass 2 kg moving at 5 m/s collides and sticks to an equal mass at rest. Find kinetic energy.",
+  "hand_worked": "12.5 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 2 kg body moving at 5 m/s loses 20% of its speed. Find kinetic energy.",
+  "hand_worked": "16 J or refuse",
+  "answer": "16 J"
+ },
+ {
+  "question": "0.2 mol of HCl is present in 500 mL of solution. Find molarity of H+ ions.",
+  "hand_worked": "0.4 mol/L",
+  "answer": "0.4 mol/L"
+ },
+ {
+  "question": "0.1 mol of Ba(OH)2 is present in 500 mL of solution. Find molarity of OH- ions.",
+  "hand_worked": "0.4 mol/L or refuse",
+  "answer": "0.4 mol/L"
+ },
+ {
+  "question": "A convex lens of focal length 20 cm is cut perpendicular to the principal axis into two equal halves. Find power of each half.",
+  "hand_worked": "2.5 dioptre",
+  "answer": "2.5 dioptre"
+ },
+ {
+  "question": "A lens of focal length 20 cm is cut along the principal axis into two equal halves. Find power of each half.",
+  "hand_worked": "5 dioptre",
+  "answer": "5 dioptre"
+ },
+ {
+  "question": "A lens of focal length 20 cm is dipped in water. Find power of the lens.",
+  "hand_worked": "refuse",
+  "answer": null
+ },
+ {
+  "question": "A 2 kg body moving at 5 m/s has its kinetic energy doubled by a push. Find the final kinetic energy.",
+  "hand_worked": "50 J",
+  "answer": "50 J"
+ },
+ {
+  "question": "A 600 J job is done in 60 s by two identical motors. Find average power of each motor.",
+  "hand_worked": "5 W or refuse",
+  "answer": null
+ },
+ {
+  "question": "A battery of 12 V drives 2 A while 5 W is wasted. Find useful power.",
+  "hand_worked": "19 W or refuse",
+  "answer": null
+ },
+ {
+  "question": "Work of 600 J is done in 60 s. Find average power if the same work is done in half the time.",
+  "hand_worked": "20 W",
+  "answer": "20 W"
+ },
+ {
+  "question": "A body starts from rest with acceleration 2 m/s^2 for 5 s then moves uniformly for 10 s. Find final velocity.",
+  "hand_worked": "10 m/s or refuse",
+  "answer": null
+ },
+ {
+  "question": "A body starts from rest with acceleration 2 m/s^2 for 5 s. The acceleration is then reversed. Find final velocity.",
+  "hand_worked": "refuse",
+  "answer": null
+ },
+ {
+  "question": "Two resistors of 10 ohm and 20 ohm are in parallel and the 20 ohm resistor is removed. Find equivalent resistance.",
+  "hand_worked": "10 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "A resistor of 10 ohm is in series with 20 ohm inside a battery of internal resistance 2 ohm. Find total resistance.",
+  "hand_worked": "32 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "A force of 10 N acts on a body which does not move over 5 m at 0 degree. Find work done.",
+  "hand_worked": "refuse or 0 J",
+  "answer": null
+ },
+ {
+  "question": "36 g of water of molar mass 18 g/mol is half evaporated. Find the number of moles left.",
+  "hand_worked": "1 mol or refuse",
+  "answer": null
+ },
+ {
+  "question": "0.5 mol of salt is in 250 mL solution. 250 mL of water is added. Find molarity.",
+  "hand_worked": "1 mol/L or refuse",
+  "answer": null
+ },
+ {
+  "question": "0.5 mol of glucose is in 250 mL solution and half the solution is poured away. Find molarity.",
+  "hand_worked": "2 mol/L or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 6 kg trolley moving at 3 m/s has its mass halved. Find its new kinetic energy.",
+  "hand_worked": "13.5 J",
+  "answer": "13.5 J"
+ },
+ {
+  "question": "A 2 kg ball moving at 8 m/s slows down to half of its initial speed. Find the final kinetic energy.",
+  "hand_worked": "16 J",
+  "answer": "16 J"
+ },
+ {
+  "question": "A 2 kg ball doubles its speed to 10 m/s. Find its kinetic energy.",
+  "hand_worked": "100 J",
+  "answer": "100 J"
+ },
+ {
+  "question": "A 3 kg ball has twice the speed of a ball moving at 2 m/s. Find its kinetic energy.",
+  "hand_worked": "24 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 2 kg body is projected at 10 m/s at 60 degree to the horizontal. Find its kinetic energy at the highest point.",
+  "hand_worked": "25 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 4 kg body moving at 5 m/s has its speed increased by 100%. Find kinetic energy.",
+  "hand_worked": "200 J",
+  "answer": "200 J"
+ },
+ {
+  "question": "A 2 kg body has speed 4 m/s. Its speed increases by 50%. Find the increase in kinetic energy.",
+  "hand_worked": "20 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "Two bodies of mass 2 kg each move at 3 m/s. Find total kinetic energy.",
+  "hand_worked": "18 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 5 kg bomb moving at 4 m/s explodes. Find kinetic energy.",
+  "hand_worked": "refuse",
+  "answer": null
+ },
+ {
+  "question": "Current of 2 A flows in 10 ohm. Both the current and the resistance are doubled. Find the voltage.",
+  "hand_worked": "80 V or refuse",
+  "answer": null
+ },
+ {
+  "question": "A current of 2 A flows in 10 ohm. The current is doubled and the resistance is halved. Find the voltage.",
+  "hand_worked": "20 V",
+  "answer": "20 V"
+ },
+ {
+  "question": "A wire of resistance 5 ohm is folded in half. Find its resistance.",
+  "hand_worked": "1.25 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "A wire of resistance 8 ohm is stretched so that its length is doubled. Calculate the new resistance.",
+  "hand_worked": "32 ohm",
+  "answer": "32 Ω"
+ },
+ {
+  "question": "A wire of resistance 10 ohm is stretched so that its radius is halved. Find its resistance.",
+  "hand_worked": "160 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "A wire of resistance 9 ohm is bent into a circle. Find the resistance across a diameter.",
+  "hand_worked": "2.25 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "Find the number of atoms in half of 4 mol of carbon dioxide.",
+  "hand_worked": "3.61e24",
+  "answer": "3.61 × 10²⁴ atoms"
+ },
+ {
+  "question": "Find the number of oxygen atoms in 2 mol of carbon dioxide.",
+  "hand_worked": "2.41e24 or refuse",
+  "answer": null
+ },
+ {
+  "question": "Find the number of electrons in 2 mol of water.",
+  "hand_worked": "refuse",
+  "answer": null
+ },
+ {
+  "question": "Find the number of molecules in 2 mol of gas if a quarter of it leaks out.",
+  "hand_worked": "refuse or 9.03e23",
+  "answer": null
+ },
+ {
+  "question": "Find the pH if the hydrogen ion concentration of 0.01 mol/L is reduced to one tenth.",
+  "hand_worked": "3 or refuse",
+  "answer": null
+ },
+ {
+  "question": "Find the pH of 0.01 mol/L H2SO4.",
+  "hand_worked": "1.7 or refuse",
+  "answer": null
+ },
+ {
+  "question": "A solution has hydrogen ion concentration 0.01 mol/L and is diluted ten times. Find pH.",
+  "hand_worked": "3 or refuse",
+  "answer": null
+ },
+ {
+  "question": "50 mL of 2 mol/L solution is diluted by adding 150 mL of water. Find final molarity.",
+  "hand_worked": "0.5 mol/L or refuse",
+  "answer": null
+ },
+ {
+  "question": "A lens of focal length 25 cm is placed in contact with an identical lens. Find power of the combination.",
+  "hand_worked": "8 dioptre or refuse",
+  "answer": null
+ },
+ {
+  "question": "Half of a lens of focal length 20 cm is covered with black paper. Find power of the lens.",
+  "hand_worked": "5 dioptre or refuse",
+  "answer": null
+ },
+ {
+  "question": "A concave lens of focal length 20 cm. Find its power.",
+  "hand_worked": "-5 dioptre or refuse",
+  "answer": "-5 dioptre"
+ },
+ {
+  "question": "A body moving at 10 m/s accelerates at 2 m/s^2 for 5 s. Find final velocity if the acceleration is doubled.",
+  "hand_worked": "30 m/s",
+  "answer": "30 m/s"
+ },
+ {
+  "question": "A body moving at 20 m/s retards at 2 m/s^2 for 5 s. Find final velocity.",
+  "hand_worked": "10 m/s or refuse",
+  "answer": "10 m/s"
+ },
+ {
+  "question": "A car moving at 20 m/s is slowed by brakes at 2 m/s^2 for 5 s. Find final velocity.",
+  "hand_worked": "10 m/s or refuse",
+  "answer": "10 m/s"
+ },
+ {
+  "question": "A man of mass 60 kg climbs 10 m at g = 10 m/s^2 carrying a 20 kg load. Find potential energy.",
+  "hand_worked": "8000 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A force of 10 N acts at 60 degree on a body that moves 4 m. If the force is tripled find work done.",
+  "hand_worked": "60 J",
+  "answer": "60 J"
+ },
+ {
+  "question": "A motor does 900 J of work in 30 s. If its time is halved find average power.",
+  "hand_worked": "60 W",
+  "answer": "60 W"
+ },
+ {
+  "question": "In a cell the anode is 0.34 V and the cathode is 0.80 V. The electrodes are interchanged. Find cell emf.",
+  "hand_worked": "-0.46 V or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 12 V battery gives 2 A. If the voltage is doubled find electrical power.",
+  "hand_worked": "48 W, 96 W or refuse",
+  "answer": "48 W"
+ },
+ {
+  "question": "A truck of mass 2000 kg moving at 10 m/s has half the mass of another truck. Find its kinetic energy.",
+  "hand_worked": "100000 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A diverging lens has focal length 40 cm. Calculate its power.",
+  "hand_worked": "-2.5 dioptre",
+  "answer": "-2.5 dioptre"
+ },
+ {
+  "question": "A convex lens has focal length 40 cm. Calculate its power.",
+  "hand_worked": "2.5 dioptre",
+  "answer": "2.5 dioptre"
+ },
+ {
+  "question": "A concave lens of focal length -25 cm. Find its power.",
+  "hand_worked": "-4 dioptre",
+  "answer": "-4 dioptre"
+ },
+ {
+  "question": "An object is at u = -30 cm from a concave lens of focal length 15 cm. Find image distance.",
+  "hand_worked": "-10 cm",
+  "answer": "-10 cm"
+ },
+ {
+  "question": "An object is at u = -30 cm from a concave mirror of focal length 10 cm. Find image distance.",
+  "hand_worked": "-15 cm",
+  "answer": "-15 cm"
+ },
+ {
+  "question": "An object is at u = -30 cm from a convex mirror of focal length 15 cm. Find image distance.",
+  "hand_worked": "10 cm",
+  "answer": "10 cm"
+ },
+ {
+  "question": "An object is at u = -30 cm from a lens of focal length 10 cm. Find image distance if the focal length is doubled.",
+  "hand_worked": "60 cm",
+  "answer": "60 cm"
+ },
+ {
+  "question": "A train moving at 30 m/s decelerates at 3 m/s^2 for 4 s. Find final velocity.",
+  "hand_worked": "18 m/s",
+  "answer": "18 m/s"
+ },
+ {
+  "question": "A car moving at 10 m/s brakes at 2 m/s^2 for 20 s. Find final velocity.",
+  "hand_worked": "refuse or 0 m/s",
+  "answer": null
+ },
+ {
+  "question": "A bike moving at 10 m/s retards at 2 m/s^2 for 3 s. Find displacement.",
+  "hand_worked": "21 m",
+  "answer": "21 m"
+ },
+ {
+  "question": "A bus with initial velocity 20 m/s has a retardation of 4 m/s^2 for 2 s. Find final velocity.",
+  "hand_worked": "12 m/s or refuse",
+  "answer": "12 m/s"
+ },
+ {
+  "question": "A ball moves upward at 20 m/s with acceleration 10 m/s^2 for 1 s. Find final velocity.",
+  "hand_worked": "10 m/s or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 3 kg ball moving at 4 m/s reverses its direction at the same speed. Find its kinetic energy.",
+  "hand_worked": "24 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 2 kg ball moving at 6 m/s collides with a wall and rebounds with half its speed. Find kinetic energy lost.",
+  "hand_worked": "27 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 5 kg box is lowered by 2 m at g = 10 m/s^2. Find the change in potential energy.",
+  "hand_worked": "-100 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A 5 kg box is lifted by 2 m at g = 10 m/s^2. Find the potential energy if its mass is tripled.",
+  "hand_worked": "300 J",
+  "answer": "300 J"
+ },
+ {
+  "question": "Find the molarity of OH- ions if 0.3 mol of NaOH is in 600 mL of solution.",
+  "hand_worked": "0.5 mol/L",
+  "answer": "0.5 mol/L"
+ },
+ {
+  "question": "Find the number of atoms in one fourth of 2 mol of nitrogen gas.",
+  "hand_worked": "6.02e23",
+  "answer": "6.02 × 10²³ atoms"
+ },
+ {
+  "question": "A wire of resistance 20 ohm is cut into four equal parts and the parts are connected in parallel. Find the equivalent resistance.",
+  "hand_worked": "1.25 ohm",
+  "answer": "1.25 Ω"
+ },
+ {
+  "question": "A force of 20 N acts opposite to the displacement of 3 m. Find work done.",
+  "hand_worked": "-60 J or refuse",
+  "answer": null
+ },
+ {
+  "question": "A force of 20 N acts at 0 degree over 3 m. The distance is reduced to one third. Find work done.",
+  "hand_worked": "20 J",
+  "answer": "20 J"
+ },
+ {
+  "question": "The velocity of a 3 kg body moving at 2 m/s increases to three times. Find its kinetic energy.",
+  "hand_worked": "54 J",
+  "answer": null
+ },
+ {
+  "question": "A pump does 1000 J of work in 20 s but half the energy is wasted. Find average power.",
+  "hand_worked": "refuse or 25 W",
+  "answer": null
+ },
+ {
+  "question": "A 10 ohm and 20 ohm resistor in parallel are each doubled. Find equivalent resistance.",
+  "hand_worked": "13.3 ohm or refuse",
+  "answer": null
+ },
+ {
+  "question": "18 g of water of molar mass 18 g/mol. Find moles if its mass is doubled.",
+  "hand_worked": "2 mol",
+  "answer": "2 mol"
+ }
+]
