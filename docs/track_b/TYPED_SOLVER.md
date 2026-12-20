@@ -13,6 +13,16 @@ Options accept simple numeric values or ratios and supported units. Bare choices
 
 This grammar handles curated single-step English questions. It cannot interpret arbitrary PYQs, diagrams, mixed theory and calculations, free-form equations, alternative constants, all chemical species or every negation. Question numbers can be ignored when explicitly labelled. Extra unassigned numbers normally cause refusal. Check the extracted inputs before using a result. The optional model extractor is unimplemented. See [integration](INTEGRATION.md).
 
+## Wording that changes the numbers
+
+`twists.py` reads a fixed set of changes before the formula is applied and shows each as a "Change:" step: a quantity halved, doubled, cut to a fraction or changed by a percentage; zero speed at the top of a vertical throw; kinetic energy lost on stopping; braking; the focal length sign of concave and convex lenses and mirrors; wires stretched or cut; lenses cut along or across the axis; dilution to a multiple of the volume; atoms per molecule; H+ and OH- from common strong acids and bases.
+
+After that, every remaining word must be in the `KNOWN` list of words that do not affect the calculation. Any other word is refused by name. Add a word to `KNOWN` only if it can never change an answer. For example, "rolling" is left out because a rolling body also has spin energy.
+
+"M" after a number is read as mol/L only for formulas that use concentration, never as a mass.
+
+`data/track_b/twists.json` holds 108 hand-worked questions, written by the same author as the code. One fault appeared on first look at the 95 not used for development (a concave lens given without its minus sign) and is fixed. They are now regression tests, not an accuracy estimate for real exam questions.
+
 ## Evaluation scope
 
 data/track_b/typed.json contains three development and two held paraphrases per original template plus 30 development and 20 held refusal cases. The expected canonical inputs, exact result and letter are stored independently of the parser. Metrics require a solved envelope to count a positive match. Negative cases require refusal, without scoring its precise subtype. Per-template counts are printed by the evaluation script. The examples reuse quantities across paraphrases. Held wording was fixed before running evaluation, but failures were visible during parser debugging. Treat results as regression coverage. Further validation needs independently sourced questions.

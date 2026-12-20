@@ -10,6 +10,7 @@ through it untouched. A calculation it cannot solve is refused, never given to a
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from app.router import route_question
@@ -19,11 +20,21 @@ from app.tracks.concept import answer_concept
 from app.tracks.concept_table import ReactionTable
 from app.tracks.numerical import is_numerical_question
 from app.tracks.recall import AnswerResult, Mode
-from app.tracks.track_b.parser import MEASURE, normalize
+from app.tracks.track_b.parser import MEASURE, normalize, read_molar
 from app.tracks.track_b.solver import solve_numerical_question
 
 NOT_COMPUTED_MSG = (
     "This is a calculation question that I can't work out reliably yet, so I won't guess."
+)
+
+
+# With two or more measurements in the question, this asks for a calculation.
+_ASKS_VALUE = re.compile(r"\b(?:find|calculate|compute|determine|what (?:is|will be|volume|mass)|how (?:much|many))\b", re.I)
+
+# Wording that makes "0.5 M" a concentration rather than a multiple of a mass M.
+_CHEMISTRY = re.compile(
+    r"\b(?:solutions?|solute|molarity|concentrations?|dilut\w+|neutrali[sz]\w+|titrat\w+|acids?|pH|"
+    r"HCl|HNO3|H2SO4|NaOH|KOH|NaCl)\b"
 )
 
 
@@ -53,8 +64,13 @@ def answer_numerical(
         )
     # The solver knows the quantity asked for, and the question gives measurements, but something
     # is missing or unclear: still a calculation, even if the keyword guard misses it.
-    recognised = reply["status"] != "unsupported" and MEASURE.search(normalize(question))
-    if recognised or is_numerical_question(question, options):
+    text = normalize(question)
+    if _CHEMISTRY.search(text):
+        text = read_molar(text)  # "0.5 M" is a measurement here; in "mass 2M" it is not
+    measurements = len(MEASURE.findall(text))
+    recognised = measurements and reply["status"] != "unsupported"
+    asks_for_a_value = measurements >= 2 and _ASKS_VALUE.search(question)
+    if recognised or asks_for_a_value or is_numerical_question(question, options):
         return AnswerResult(
             covered=False,
             answer=f"{NOT_COMPUTED_MSG}\nReason: {reply['reason']}.",
