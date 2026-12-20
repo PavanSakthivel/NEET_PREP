@@ -571,6 +571,8 @@ RAW_REPLY_CHARS = 600
 # Warning prefix: the checker picked an option but could not say which passage supports it.
 # app.tracks.concept then tries the normal cited answer instead of refusing.
 UNCITED_OPTION = "statement_check_uncited_option"
+# Warning prefix: the checker could not judge a single statement. Also handed to the cited answer.
+NOTHING_DECIDED = "statement_check_nothing_decided"
 
 
 def _picked_option_uncited(sq: StatementQuestion, uncited: dict[str, bool]) -> bool:
@@ -623,6 +625,8 @@ def answer_statements(
         why = "statement_check_undecided" if undecided else "statement_check_no_unique_option"
         if undecided and _picked_option_uncited(sq, uncited):
             why = UNCITED_OPTION
+        elif all(v is None for v in verdicts.values()):
+            why = NOTHING_DECIDED
         return AnswerResult(
             covered=False,
             answer=(STATEMENT_NOT_DECIDED_MSG if undecided else NO_UNIQUE_OPTION_MSG)

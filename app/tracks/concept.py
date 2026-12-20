@@ -8,10 +8,11 @@
   2. Statement-type questions (Statement I/II, Assertion-Reason, "A, C and D only", "how many",
      "which statement is incorrect") go to the statement handler: the LLM judges each
      statement against passages, code picks the option. If the LLM picks an option of a "which
-     statement is correct" question but cites no passage, step 3 answers it instead.
+     statement is correct" question but cites no passage, or cannot judge any statement, step 3
+     answers it instead.
   3. Everything else uses Track A's cited answer layer, with the matching table rows shown as
      the first passages, ahead of the retrieved NCERT chunks. Physics conceptual questions
-     also use the step-by-step reasoning field.
+     are worked through step by step first (see app.tracks.recall).
 
 A question asking for the product of a specific compound is still answered through RAG (the
 team's decision), but labelled "ai_unverified": the plan excludes product prediction from
@@ -30,7 +31,12 @@ from app.services.llm import LLMClient, OllamaClient
 from app.tracks import recall
 from app.tracks.concept_table import Reaction, ReactionTable, cue_regex, load_table, squash
 from app.tracks.recall import LETTERS, AnswerResult, Mode
-from app.tracks.statements import UNCITED_OPTION, answer_statements, parse_statement_question
+from app.tracks.statements import (
+    NOTHING_DECIDED,
+    UNCITED_OPTION,
+    answer_statements,
+    parse_statement_question,
+)
 
 MANIFEST = Path(__file__).resolve().parents[2] / "data" / "ncert" / "manifest.json"
 MAX_TABLE_PASSAGES = 4
@@ -223,8 +229,8 @@ def answer_concept(
     extra = [p for p in (table_passage(r) for r in list(rows.values())[:MAX_TABLE_PASSAGES]) if p]
 
     # Physics concept questions need the passage applied to a situation, not just looked up: the
-    # model picks better when it works through the options first (slower, one longer LLM reply).
-    reasoning = reasoning or route.reason == "physics_conceptual"
+    # model picks better when it works through the case first (slower, one longer LLM reply).
+    work_first = True if route.reason == "physics_conceptual" else None
 
     # 2. Statement-type questions.
     sq = parse_statement_question(question, options)
@@ -247,9 +253,10 @@ def answer_concept(
             client, sq, passages, track="C", mode=mode, search_query=search_query,
             temperature=temperature, seed=seed,
         )
-        # The checker chose an option but cited no passage: fall through to the cited answer,
-        # which must still name a supporting passage or refuse. Any other outcome is final.
-        if checked.covered or not (checked.warning or "").startswith(UNCITED_OPTION):
+        # The checker chose an option but cited no passage, or judged nothing at all: fall through
+        # to the cited answer, which must still name a supporting passage or refuse. Any other
+        # outcome is final.
+        if checked.covered or not (checked.warning or "").startswith((UNCITED_OPTION, NOTHING_DECIDED)):
             return checked
         fell_back = True
 
@@ -267,10 +274,11 @@ def answer_concept(
         temperature=temperature,
         seed=seed,
         extra_passages=extra,
+        work_first=work_first,
     )
     result.track = "C"
     if fell_back:
-        note = "cited_answer_after_uncited_statement_check"
+        note = "cited_answer_after_statement_check"
         result.warning = f"{note} | {result.warning}" if result.warning else note
     if route.reason != "physics_conceptual" and is_compound_product_question(question):
         result.label = "ai_unverified"

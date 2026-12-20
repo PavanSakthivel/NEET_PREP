@@ -7,12 +7,15 @@ clients and can later swap between local models or API fallbacks via config.
 from __future__ import annotations
 
 import atexit
+import logging
 import time
 from typing import Protocol
 
 import httpx
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 _client: httpx.Client | None = None
 
@@ -81,12 +84,16 @@ class OllamaClient:
         options: dict = {"temperature": temperature, "num_ctx": settings.local_llm_num_ctx}
         if seed is not None:
             options["seed"] = seed
+        if settings.local_llm_num_predict is not None:
+            options["num_predict"] = settings.local_llm_num_predict
         body: dict = {
             "model": self.model,
             "stream": False,
             "options": options,
             "messages": messages,
         }
+        if settings.local_llm_think is not None:
+            body["think"] = settings.local_llm_think
         if json_schema is not None:
             body["format"] = json_schema
         elif json_mode:
@@ -94,6 +101,7 @@ class OllamaClient:
         resp = self._post(url, body)
         if resp.status_code == 400 and json_schema is not None:
             # Older Ollama versions only accept format="json".
+            logger.warning("Ollama rejected the JSON schema, using plain JSON: %s", resp.text[:200])
             body["format"] = "json"
             resp = self._post(url, body)
 

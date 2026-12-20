@@ -192,8 +192,8 @@ class AnswerConceptTests(unittest.TestCase):
         res, llm = self._vessels(uncited, uncited, answer_json(option="2"))
         self.assertEqual((res.covered, res.selected_option, res.track), (True, "B", "C"))
         self.assertTrue(res.citations)
-        self.assertTrue(res.warning.startswith("cited_answer_after_uncited_statement_check"))
-        self.assertEqual(len(llm.calls), 3)
+        self.assertTrue(res.warning.startswith("cited_answer_after_statement_check"))
+        self.assertEqual(len(llm.calls), 4)  # check, repair, worked (no quote), cited
         self.assertEqual(res.method, "cited_llm")
 
     def test_method_does_not_depend_on_the_reasoning_text(self):
@@ -212,11 +212,18 @@ class AnswerConceptTests(unittest.TestCase):
         self.assertFalse(res.covered)
         self.assertIsNone(res.selected_option)
 
-    def test_no_fallback_when_no_option_was_picked(self):
+    def test_nothing_judged_falls_back_to_the_cited_answer(self):
+        # Real runs (NEET 2018 q122, 2023 q127): every statement "not_covered", yet the cited answer is right.
         nothing = judgements(*((f"S{i}", "not_covered", None) for i in range(1, 5)))
-        res, llm = self._vessels(nothing, answer_json(option="2"))
+        res, _ = self._vessels(nothing, answer_json(option="2"))
+        self.assertEqual((res.covered, res.selected_option, res.method), (True, "B", "cited_llm"))
+        self.assertTrue(res.citations)
+
+    def test_partly_judged_statements_still_refuse(self):
+        some = judgements(("S1", "false", 1), *((f"S{i}", "not_covered", None) for i in range(2, 5)))
+        res, llm = self._vessels(some, answer_json(option="2"))
         self.assertFalse(res.covered)
-        self.assertEqual(len(llm.calls), 1)
+        self.assertEqual((res.method, len(llm.calls)), ("statement_check", 1))
 
     def test_table_passage_shape_matches_retrieved_chunks(self):
         p = table_passage(self.table.get("hvz"))

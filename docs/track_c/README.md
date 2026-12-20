@@ -25,8 +25,13 @@ Inside Track C (`app/tracks/concept.py`):
 2. **Statement questions** (`app/tracks/statements.py`): Statement I/II, Assertion–Reason, labelled
    statements with "A, C and D only", "how many are correct", and "which statement is incorrect".
    The LLM gives one verdict per statement, each tied to a passage; **code** picks the option. If a
-   statement is not decided by a passage, or no single option fits, it refuses.
+   statement is not decided by a passage, or no single option fits, it refuses. If it cannot judge
+   any statement at all, step 3 answers instead.
 3. **Cited answer** through Track A's layer, with the matching table rows shown as the first passages.
+   Physics questions (and, in Track A, genetic crosses and "what would happen if" questions) are
+   **worked through first**: the model copies the deciding NCERT sentence, reasons in a few lines and
+   picks an option. Code checks the sentence really is in a retrieved passage; if not, the normal
+   cited answer runs. Real textbook sentences can still be off the point, so this is not proof.
 
 Every result carries `track` and `label`:
 
@@ -108,7 +113,7 @@ No database, Ollama or network needed (fake LLM, retriever and HTTP transport).
 - Structures, mechanisms and drawn reaction schemes are out of scope; questions that depend on them
   are refused or answered from text only.
 - Physics conceptual questions use the same retrieval as Track A plus the statement handler; there
-  is no physics table. They run with step-by-step reasoning (about twice as slow per question).
-  Derivation-style questions remain a 7B-model limit.
+  is no physics table. They are worked through first, which is slower per question.
+  Derivation-style questions remain a limit of small local models.
 - Table lookups rarely fire on real PYQs (their wording is free-form). They mainly serve generated
   practice and simple student questions; PYQs go through the cited path with table rows first.
